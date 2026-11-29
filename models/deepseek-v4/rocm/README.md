@@ -54,6 +54,17 @@ Upstream's probability/FP8 QAT alignment and completed mathematics training are 
 
 The earlier [M1/M2/M3 PP-only candidate plans](full-43l-no-dp/README.md#alternative-pp-only-candidates) remain available as optional debugging/fallback experiments, **not** the primary TP8/PP4 project goal. All GPU results for the new M2/M4 matrix remain `NOT_RUN` until AMD executes the real model.
 
+### Later stage: use every GPU for both Actor and Rollout, still without DP
+
+These are **future research targets**, not included among the first GPU-executable proposals:
+
+| Nodes | Actor TP/PP/EP/Dense DP | Actor active GPUs | Rollout TP/PP/DP | Rollout active GPUs |
+|---|---|---:|---|---:|
+| 2 × 8 | 8 / 2 / 1 / **1** | 16 | 8 / 2 / **1** | 16 |
+| 4 × 8 | 8 / 4 / 1 / **1** | 32 | 8 / 4 / **1** | 32 |
+
+Both roles would occupy the same pool **sequentially**, not 32/64 additional devices. Implementing Actor TP8 requires new DSV4 numerical kernels, full-K/collective bitwise semantics and independent validation. Optional MoE parallel folding (`EP8/ETP1` on TP8 ranks, Expert DP1) is a separate design to validate, **not** a current supported switch. Never enable dense DP just to reach full GPU occupancy.
+
 ## Historical N1–N5 single-node results — do not confuse workloads
 
 | Result | N1 | N2 | N3 | N4 | N5 |
