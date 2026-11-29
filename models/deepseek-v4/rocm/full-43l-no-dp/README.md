@@ -1,228 +1,101 @@
-# DeepSeek-V4-Flash 43L — 4 nodes, no data parallelism
+# DeepSeek V4 Flash — full 43-layer ROCm, multi-node TP8/PP without DP
 
-**Status: TOPOLOGY CANDIDATES / CPU PREFLIGHT ONLY — NOT AMD GPU ACCEPTED.**
+**Status: technical roadmap + CPU-only topology contracts. NO new two-node or four-node full-model GPU run has passed yet.**
 
-This is a new, separate experiment family. Do **not** overwrite or repurpose the existing
-four-layer recipes or the historical seven-layer N1–N5 evidence.
+Current strict RL-Align/RL-Kernel Actor: TP1; target Rollout: TP8 with intra-node TP and inter-node PP. The paired Actor and Rollout run on the same selected physical GPU nodes **in separate phases**; GPU needs are the **maximum** of their phase footprints, not the sum. Dense DP1, Expert DP1, EP1, ETP1, CP1 throughout the new full-model experiments.
 
-## What is requested
+Full untruncated DeepSeek-V4-Flash original 43 layers, native DAPO-Math-17k (original math rewards), true model generation, genuine GRPO updates, independent raw-FP32 Actor/Rollout comparisons. This work is separate from measured historical 7L N1–N5 [results](../single-node-7l/README.md).
 
-* 4 physical AMD nodes, 8 GPUs each, initially targeting homogeneous MI355X/gfx950;
-  check the actual allocation, ROCm and host-driver/kernel/ABI before starting.
-* The **complete 43-original-layer DeepSeek-V4-Flash checkpoint** (not the 4L Docker
-  base's checkpoint or the 7L truncated checkpoint).
-* Native **DAPO-Math-17k** with the original rule-based answer scoring and true model
-  generations, not LCC or artificial rewards.
-* Three distinct cross-node PP configurations **without model/data replicas**:
-  Actor TP1/EP1/ETP1/CP1/DP1 and Rollout TP1/EP1/DP1, one instance.
-* Three **real effective GRPO updates** per configuration, plus v0 and post-v1/v2/v3
-  fixed/fresh raw-FP32 response-token bitwise checks. No tolerance / allclose,
-  fake reward, dropped samples or simulated steps. Failure is FAIL, not PASS.
+## Preferred full-model validation topologies
 
-### Three proposed layouts
+### Four nodes × 8 AMD GPUs (32 physical GPUs allocated)
 
-Actor nodes 0–1 are physically disjoint from rollout nodes 2–3. A role's GPU count
-is PP stages (TP1, DP1); no DP, no EP or TP sharding. Unused GPUs in M1/M2
-must not be reported as actively computing.
+| Group | Actor TP/PP/EP/Dense DP | Actor GPUs | Rollout TP/PP/EP/DP | Rollout GPUs | Allocation / purpose |
+|---|---|---:|---|---:|---|
+| [M4-1](topology-matrix/configs/m4-1.json) | 1/2/1/**1** | 2 | 8/1/1/**1** | 8 | TP8 split **2 ranks per node × 4 nodes**, cross-node tensor collectives |
+| [M4-2](topology-matrix/configs/m4-2.json) | 1/2/1/**1** | 2 | 8/4/1/**1** | 32 | **Node-local TP8**, PP4 across nodes, different Actor/Rollout PP mapping |
+| [M4-3](topology-matrix/configs/m4-3.json) | 1/4/1/**1** | 4 | 8/4/1/**1** | 32 | Actor PP4 and Rollout TP8/PP4, all 32 GPUs on Rollout phase |
 
-| ID | Actor PP | Rollout PP | GPU/node for each role | Actor GPU | Rollout GPU | Active / 32 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| M1 | 4 | 4 | 2 each | 4 | 4 | 8 |
-| M2 | 8 | 8 | 4 each | 8 | 8 | 16 |
-| M3 | 16 | 16 | 8 each | 16 | 16 | 32 |
+M4-1 Actor PP2 uses one GPU on Node0 and one on Node1, while the Rollout TP8 group spans Node0–Node3 with GPUs 0–1 each. M4-2 Actor still PP2 (one GPU on Node0/Node1); Rollout uses all eight cards per node for four TP8 stages. M4-3 Actor PP4 uses GPU0 on each of four nodes, Rollout again uses all 32 cards. Do NOT assume Actor and Rollout simultaneously occupy these devices.
 
-Original consecutive layers are partitioned exactly once and first PP stage
-owns all three hash-routed layers:
+### Two nodes × 8 AMD GPUs (16 physical GPUs allocated)
 
-* M1 = 11,11,11,10
-* M2 = 6,6,6,5,5,5,5,5
-* M3 = 3,3,3,3,3,3,3,3,3,3,3,2,2,2,2,2
+| Group | Actor TP/PP/EP/Dense DP | Actor GPUs | Rollout TP/PP/EP/DP | Rollout GPUs | Allocation / purpose |
+|---|---|---:|---|---:|---|
+| [M2-1](topology-matrix/configs/m2-1.json) | 1/2/1/**1** | 2 | 8/1/1/**1** | 8 | TP8 4+4 rank placement across two nodes, compare with a separate local TP8 reference |
+| [M2-2](topology-matrix/configs/m2-2.json) | 1/2/1/**1** | 2 | 8/2/1/**1** | 16 | TP8 within each node, PP2 between nodes |
+| [M2-3](topology-matrix/configs/m2-3.json) | 1/4/1/**1** | 4 | 8/2/1/**1** | 16 | Actor PP4 and Rollout TP8/PP2, different stage partition |
 
-These are **candidate layouts, not proven end-to-end layouts**. M3 has the
-highest pipeline depth and potentially substantial pipeline bubble overhead.
+M2-1's separate 8-GPU node-local reference is a useful **additional numerical control**, not an interchangeable implementation of cross-node TP8. Across-node TP collectives may have different reduction orders than intra-node collectives.
 
-Why not Actor EP4/EP8? With the current DSV4 Actor TP1 and no data replication,
-expert groups cannot be populated as in the prior seven-layer N5. N5's
-EP4 setup had **dense DP4**, which explicitly violates this new DP1 requirement.
-Adding TP>1 for the Actor is not currently qualified. Therefore only PP varies
-in these three candidates; claiming independently proven TP/EP flexibility
-would be incorrect.
+### Layer ownership and memory
 
-## Reproducible source baseline
+| Role | TP | PP | Original layer split |
+|---|---:|---:|---|
+| Actor | 1 | 2 | 22, 21 |
+| Actor | 1 | 4 | 11, 11, 11, 10 |
+| Rollout | 8 | 1 | 43 |
+| Rollout | 8 | 2 | 22, 21 |
+| Rollout | 8 | 4 | 11, 11, 11, 10 |
 
-See [sources.lock.json](sources.lock.json). At planning time:
+Each partition covers all original 43 layers exactly once. The first stage must contain all three hash-routed layers. No MTP. **Splits are candidates**; whole-model memory/optimizer/activation and full original FP8/FP4 MoE expert footprints are not yet accepted on MI300X/MI355X. Actor PP2/TP1/EP1 uses only two cards and may exceed memory; do not silently introduce DP, truncate model, reduce the formal load, or mark an OOM as PASS. Report and propose a separate documented fallback if needed.
 
-* RL-Kernel: RL-Align/RL-Kernel, dsv4-rocm, 363686d13c870bf65e62b6224c92bd40395f8ab0
-* verl: RL-Align/verl, main, 31290b9af3b1225e928fb9385a1014557fc7484e
-* Prior dependency base from Docker Hub:
-  vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f
-* Baseline pinned vLLM c07d58dc82d75f7d1a947b3264b460384ec3e18d,
-  Megatron-LM 97b50bdd936022ef58031c35db6d10581c181be0.
-* Original full model revision 60d8d70770c6776ff598c94bb586a859a38244f1.
-* Original DAPO revision 65877096c24ffa7abc4e4fa5edb95cf3413a5674.
+## Why we do not paste upstream verl's topology directly
 
-The Docker base is a **4-layer experiment dependency image**, not a
-prebuilt/validated 43L model image. A new derived image must be built from
-exactly pinned source trees, with architecture-specific compiled .so/kernels
-verified on all four hosts. Record its new digest, not a copied old local
-Image ID. A checksum-locked, complete full-model manifest must be supplied by
-AMD before model initialization.
+Functional reference: [verl-project/verl — run_deepseek_v4_flash_megatron_rocm.sh](https://github.com/verl-project/verl/blob/main/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh). It targets the *complete model* on 4×8 AMD MI355X GPUs, with Actor TP1/PP4/**EP8**, Rollout TP8/EP1/DP1 per engine, DAPO-Math-17k, GSPO/GRPO, Router Replay R3, QAT/FP8/BF16 modes, FP8 KV cache and long answers. Its default training workload uses 64 prompts × 8 rollout responses, 2048 max prompt and 8192 max response tokens.
 
-The old mainline models/deepseek-v4/rocm/run.py and
-configs/four-node-32gpu.json **are not a solution**: those allocate a 4L
-Actor PP2 x DP8 and eight PP2 rollout replicas.
+Upstream's Actor TP1/PP4/EP8 on 32 ranks is **not the desired no-DP Actor**: under conventional Megatron dense parallel counting it represents PP4×Dense DP8 (with EP8 folding into expert ranks). It does not meet the new strict Dense DP1 requirement. Upstream numerical proximity / stable RL training also **does not imply raw FP32 bitwise zero mismatch**. Use its verified model/tokenizer, data preparation, QAT/FP8 and math reward as references, but keep separate source pins and distinct experimental evidence.
 
-## Critical integration blockers before any real run
+### Numerical test contract
 
-Current strict RLK/verl code cannot be called 43L multi-node "ready" by
-changing a JSON file. In particular:
+Use normal DAPO-Math-17k original scored answers, not seven-layer Copy/LCC. Preserve the fixed model revision, Tokenizer, data split, prompt encoding, native ground-truth scoring, temperature/seed and batch inputs for fair M2/M4 comparison. Start with a short genuine DAPO smoke (not a replacement acceptance) followed by **three effective GRPO optimizer updates** in the common RLK initial workload: 8 prompts ×16 responses, prompt cap 1024 / response cap 7168. When the strict path is stable, use upstream-style 64×8, 2048/8192 under a separately labeled full-load experiment. Do not mix those measurements.
 
-1. verl/experimental/rl_kernel/trainer.py still requires
-   verified_sync_pp_ranks == [0,1] in _compute_old_log_prob and hardcodes
-   rollout_gpus=2 / total_job_gpus=4 in metrics. Generalize to all actual
-   actor/rollout stages and measured devices.
-2. Generalize and test all stage readback/ack/weight sync paths and
-   the independent full-43L verification; fixed 2x2 sample assumptions and
-   role-specific PP stage ownership must not silently drop tensors.
-3. Check actual 4-node native vLLM MP rollout PP4/8/16 topology, per-node
-   CUDA_VISIBLE_DEVICES, Ray placement, model shard ownership, RCCL and
-   FP8/FP4 numerical kernels. CPU topology validation is not GPU evidence.
-4. Validate full-43L checkpoints (multiple safetensors shards), tokenization,
-   actual DAPO reward routing, optimizer continuity and backward. A seven-layer
-   fixed/copy test cannot establish full-depth DAPO correctness.
-5. Ensure the two-node-per-role placement is genuinely disjoint, each role
-   has one pipeline model and no second replica. No DP2/4/8 fallback.
-6. Verify each model-state sync before the next rollout and score generated
-   response tokens independently in Actor FP32; post-update fixed and fresh
-   suites are mandatory for v1/v2/v3.
-7. The same numerical contracts must be tested individually on M1/M2/M3;
-   differences in stage split may change gradient communication/order.
-   Zero mismatch is a measured acceptance property, never an assumed one.
+At v0 and after each update v1, v2, v3 independently recompute Actor and Rollout logprobs over **every valid response token**, compare exact finite FP32 words (0 mismatch, mean/max abs diff 0), validate correct stage assignment and weight readback, and run post-update fresh and fixed audits. Record nonzero advantages, finite gradients, parameter/optimizer digests and checkpoint versions. Refuse zero-advantage or invalid optimizer updates.
 
-The independent **upstream native verl ROCm 43L launcher** is a useful
-functional/maths baseline:
-  verl-project/verl/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh
+## Current code restrictions — these profiles are NOT a runnable GPU recipe
 
-It previously used Actor PP4/EP8 and was **not bitwise zero-mismatch**;
-do not represent this baseline as the strict RLK execution.
+Verified from the current fork source at the pinned SHAs in [sources.lock.json](sources.lock.json):
 
-## AMD handoff — first steps
+1. RL-Kernel `pipeline_rollout.py` explicitly allows `PP>=1, TP1` **OR** `PP1, TP1/2/4/8`. It does **not** currently allow TP8/PP2 or TP8/PP4, and has not qualified cross-node TP8 ranks for one stage. Implement and test exact TP+PP group mapping, original stage-local weights, graph/eager settings and collective numerical order.
+2. verl `trainer_contract.py` and `trainer.py` must accept the new role topology, dynamically validate **all PP ranks**, independent Actor→Rollout readback, fixed/fresh audits and accurate timing/GPU metrics. The current code still expects the two PP stage identifiers `[0,1]` at a load-bearing parity gate.
+3. A reused physical GPU must never host both role phases concurrently; the earlier strict verl `cluster_contract.py`/`RLKPolicySync` expect **disjoint resident role pools**, so actual phase suspend/unload/resume and the policy export/readback protocol need to be implemented and qualified. The original seven-layer orchestrator used serialized containers, but cannot simply be transplanted into full-model multi-node GRPO.
+4. For different Actor PP2 and Rollout PP4 partitions, verify that every original tensor reaches exactly the correct stage without omission or duplicate and that all 43 layers are loaded. Verify three hash-routed layers on the first pipeline stage.
+5. Real RCCL across nodes, HIP/ROCm ABI, memory capacity and 43L FP8/FP4 MoE and sparse attention paths remain GPU-unvalidated. A CPU planning PASS is not bitwise PASS.
 
-1. Clone this PR branch of RL-Align/recipes and verify the lock commit.
-2. Copy ONE candidate JSON from configs/ to a new host-specific file
-   outside the repository, e.g. /shared/dsv4-43l/site-m1.json.
-3. Replace every REPLACE_* value (4 real Ray-reachable IPs, SSH aliases,
-   network interface), set actual gfx942/gfx950 and confirmed RDMA true/false,
-   and point to the verified full-model and DAPO train/val assets.
-4. Run the CPU-only planner with no GPU allocation:
+If any numerical issue arises, preserve exact first-divergence evidence, implement the minimal correct fix in separate RL-Kernel/verl PRs, rebuild the source-locked image and revalidate. Never loosen bitwise equality or invent a successful step. Do not merge framework PRs automatically.
 
-       python3 models/deepseek-v4/rocm/full-43l-no-dp/preflight.py \
-         --config /shared/dsv4-43l/site-m1.json \
-         --output /shared/dsv4-43l/plan-m1.json
+## CPU preflight and Docker environment preparation
 
-   With mounted assets, also pass --check-assets. This checks checkpoint
-   num_hidden_layers == 43 and the presence of real parquet files. The
-   output intentionally records gpu_acceptance=NOT_RUN and execution_allowed=false.
-5. Address the framework blockers in separate reviewed RL-Kernel/verl PRs;
-   retain the old 7L and 4L experiments unchanged. Rebuild and pin an
-   architecture-compatible derived image and run HIP/RCCL, GPU memory and
-   placement preflight on every allocated worker.
-6. Prove a 2-prompt x 2-response **real** DAPO short smoke and both v0/fresh/
-   fixed parity first (cannot claim 3 effective steps if advantages are zero).
-   Then run the normal 8 x 16, 1024-prompt/7168-response workload for three
-   independent updates **on each group**. Never silently reduce formal load.
-7. Fail closed on any nonfinite logprob, missing response token, optimizer
-   continuity gap, missing stage export, unequal FP32 words, wrong topology or
-   missing original DAPO reward. Save first-divergence evidence and make a
-   separate fix PR; do not merge fixes automatically.
-8. Package per-step evidence, 43L version manifest, model/data SHA256,
-   GPU/ROCm/driver/CK/AITER provenance, runtime image digest, Copy/DAPO
-   histories, reward/advantage/loss and measured rollout/actor/E2E timings.
-   KL loss is N/A unless explicitly enabled by a separately qualified path.
-   Keep offline W&B runs and a ZIP with SHA256SUMS and a SYNC.md for
-   RL-Kernel / dsv4-rocm-single-node or a new multi-node project selected
-   by maintainers. **Never put API keys in the bundle.**
+Use the linked six files in [topology-matrix/configs](topology-matrix/configs/). With installed Git, Docker and Python on the AMD head node, clone this PR branch, copy one JSON to an actual writable shared work directory, fill node IPs, model path, Parquet, network interface/actual GPU architecture and confirmed RDMA status.
 
-### Measurement acceptance matrix
-
-For each M1/M2/M3, record:
-Actor TP/PP/EP/ETP/CP/Dense DP, Rollout TP/PP/EP/DP, active GPU count and
-physical node placement, source SHA, base/runtime image digest, model/dataset
-revision and hash, valid GRPO steps, sample count/length, FP32 compared words,
-mismatch count, mean/max absolute difference, reward distribution, nonzero
-advantages, finite loss/gradients, parameter digests, verified weight versions,
-rollout generation seconds and tokens/s (including per-active-GPU), Actor
-logprob and train seconds, sync/restore/audit seconds, end-to-end seconds,
-and final independent verifier status.
-
-Publish the PR #377-style performance matrix without inventing missing numbers.
-For different PP layouts, do not assert cross-group identical training
-trajectories without checking the actual sampled tokens, RNG and optimizer
-digests. Record FAILED/BLOCKED/NOT_RUN explicitly rather than marking PASS.
-
-**No GPU experiments were executed as part of this PR.**
-
-
-## Docker Hub -> new full-depth source image (no old Docker environment needed)
-
-On the head node, with Git, Docker and Python installed, and enough scratch
-space to save the derived image:
-
-~~~bash
-git clone --branch feat/dsv4-43l-4node-no-dp-20261129 \
-  https://github.com/RL-Align/recipes.git
+```bash
+git clone --branch feat/dsv4-43l-4node-no-dp-20261129 https://github.com/RL-Align/recipes.git
 cd recipes
 export WORK=/shared/dsv4-43l
+mkdir -p "$WORK"
+cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-2.json "$WORK/m4-2.json"
+# Edit placeholders, then inspect only; NEVER starts a GPU job:
+python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-2.json"
+python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-2.json" --check-site
+# Docker Hub pinned base -> source-pinned derived runtime, gfx950 example:
+python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx950 --dry-run
+python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx950 --export
+```
 
-# Inspect exact pins; replace host paths in site configs separately.
-cat models/deepseek-v4/rocm/full-43l-no-dp/sources.lock.json
+The builder pulls immutable `vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f`, fetches locked RL-Kernel dsv4-rocm and verl fork-main source revisions, and produces a **new** runtime image ID and optional verified tar archive. Use `--arch gfx942` on matching gfx942 nodes; **do not** assume a 4L dependency image is a validated 43L runtime. Distribute one identical image across all nodes; compare real source SHAs and binary manifests. Original 43L weights and DAPO assets must be obtained separately and SHA-locked; old 4L/7L checkpoints cannot substitute.
 
-# Show the exact Docker command without touching GPUs or building.
-python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py \
-  --work "$WORK" --arch gfx950 --dry-run
+Static checker output deliberately shows `actual_gpu_execution_allowed=false`. Once framework integration is implemented and approved, run HIP/RCCL GPU qualifications, true real-model workloads and independent verification; this repo branch does not make a 43L execution claim.
 
-# Full dependency/source build and image export; this compiles the pinned
-# gfx950 libraries and may require adequate CPU RAM and disk space.
-python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py \
-  --work "$WORK" --arch gfx950 --export
-~~~
+## Proposed acceptance and W&B package
 
-The builder pulls the immutable Docker Hub image digest, fetches the exact
-RL-Kernel dsv4-rocm and verl main SHAs, checks their HEAD in the image,
-compiles the pinned gfx950 vLLM/TE libraries with the repository's existing
-script, saves the new image, and writes a non-overwriting runtime lock and
-archive SHA256. On actual MI300X/gfx942 hardware replace --arch gfx950
-with --arch gfx942; do not mix architectures in one run.
+For each M2/M4 configuration record the *actual* CPU/GPU/node mapping, Actor TP/PP/EP/ETP/CP/Dense DP/Expert DP, Rollout TP/PP/EP/DP, model/data digest, base and derived Docker digest, RL-Kernel/verl/recipes/GPU driver/ROCm/PyTorch/vLLM/TE/CK/AITER versions, original FP32 compared tokens, mismatch count, mean/max differences, three real GRPO updates, rewards, KL (N/A if disabled), advantage, policy loss, weight version readback, all stage audit receipts and real wall-clock times.
 
-On the remaining three nodes, load the *same* exported archive after
-checking its SHA256 against the lock. Verify that docker image inspect
-returns the exact same image ID. Asset paths must be mounted at the
-same absolute location across hosts. Do not copy host-specific runtime
-receipts or use the source image as a GPU success record.
+Build a [PR #377](https://github.com/RL-Align/RL-Kernel/pull/377)-style Rollout/Actor/Sync/Offload/E2E throughput and time matrix, plus traceable per-step CSV/JSON, plots, SHA256SUMS and W&B Offline Runs in a credential-free ZIP. Do not compare unlike architecture or truncated model results as equal experimental arms. One row can be PASS only when each target group has genuine independent verifier evidence.
 
-This image builder validates only the software source identity, **not** the
-full-model runtime correctness. The existing strict trainer still needs the
-multi-PP integration fixes documented above; do not start the 43L production
-load until those fixes and GPU qualification are present.
+## Alternative PP-only candidates
 
-### Full model and dataset acquisition
+The earlier CPU-only M1/M2/M3 experiments are still kept in [configs/m1-four-node.json](configs/m1-four-node.json), [configs/m2-four-node.json](configs/m2-four-node.json), and [configs/m3-four-node.json](configs/m3-four-node.json). They use `TP1/PP4`, `TP1/PP8`, `TP1/PP16` for both roles with DP1, and a **different** placement contract where Actor nodes 0–1 and Rollout nodes 2–3 are disjoint. These are optional PP-only diagnostic designs and are **not replacements** for requested node-local TP8 + cross-node PP4. Their separate [preflight.py](preflight.py) is non-executing and may not be used to approve M2/M4 TP8+PP runs.
 
-Supply the complete original 43-layer model (all safetensors shards, model
-config, original FP8/FP4 scales, router metadata and tokenizer) at model.path
-from the config. Source is deepseek-ai/DeepSeek-V4-Flash at the exact model
-revision in sources.lock.json. A previous 4L/7L local checkpoint is invalid.
-If authorized and network access is available, the AMD engineer may use the
-Hugging Face CLI to fetch the pinned snapshot. Record a manifest with SHA256
-of every shard and non-weight file; share the identical snapshot with all
-four nodes. Do not invent a missing expected SHA.
+## Historical measured seven-layer context
 
-Prepare native DAPO-Math-17k parquet train and validation splits at the
-pinned dataset revision with original questions, ground truths and
-reward routing (prefer the upstream verl script/schema). Validate
-the actual record counts, prompt encoding and original reward implementation;
-a generated-copy task is not a replacement. The planner only checks paths
-and 43L config when --check-assets is passed, not the dataset semantics.
-
-After code fixes, record separate strict CPU/GPU/RCCL preflight receipts
-for each of M1/M2/M3 and require an independently verified PASS for every
-trained version before publishing the three-column performance matrix.
+See [N1–N5 single-node results](../single-node-7l/README.md). All five passed Fixed and 3/3 Copy GRPO; DAPO achieved pre-update numerical parity but 0/3 math GRPO (zero advantages), and formal LCC passed N1–N3 only. N5 historical Dense DP4 must not be relabelled as DP1 to satisfy the new 43L requirement.
