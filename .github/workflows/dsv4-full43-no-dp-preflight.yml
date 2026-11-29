@@ -18,5 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Syntax-check the planner and Docker builder
+        run: python3 -m py_compile models/deepseek-v4/rocm/full-43l-no-dp/preflight.py models/deepseek-v4/rocm/full-43l-no-dp/build_image.py
       - name: Check M1/M2/M3 topology and fail-closed contracts
         run: python3 -m unittest discover -s tests -p 'test_full43l_no_dp.py' -v
