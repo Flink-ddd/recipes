@@ -40,6 +40,17 @@ M2-1's separate 8-GPU node-local reference is a useful **additional numerical co
 
 Each partition covers all original 43 layers exactly once. The first stage must contain all three hash-routed layers. No MTP. **Splits are candidates**; whole-model memory/optimizer/activation and full original FP8/FP4 MoE expert footprints are not yet accepted on MI300X/MI355X. Actor PP2/TP1/EP1 uses only two cards and may exceed memory; do not silently introduce DP, truncate model, reduce the formal load, or mark an OOM as PASS. Report and propose a separate documented fallback if needed.
 
+### Later stage: use every GPU for both Actor and Rollout, still without DP
+
+These are **future research targets**, not included among the first GPU-executable proposals:
+
+| Nodes | Actor TP/PP/EP/Dense DP | Actor active GPUs | Rollout TP/PP/DP | Rollout active GPUs |
+|---|---|---:|---|---:|
+| 2 × 8 | 8 / 2 / 1 / **1** | 16 | 8 / 2 / **1** | 16 |
+| 4 × 8 | 8 / 4 / 1 / **1** | 32 | 8 / 4 / **1** | 32 |
+
+Both roles would occupy the same pool **sequentially**, not 32/64 additional devices. Implementing Actor TP8 requires new DSV4 numerical kernels, full-K/collective bitwise semantics and independent validation. Optional MoE parallel folding (`EP8/ETP1` on TP8 ranks, Expert DP1) is a separate design to validate, **not** a current supported switch. Never enable dense DP just to reach full GPU occupancy.
+
 ## Why we do not paste upstream verl's topology directly
 
 Functional reference: [verl-project/verl — run_deepseek_v4_flash_megatron_rocm.sh](https://github.com/verl-project/verl/blob/main/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh). It targets the *complete model* on 4×8 AMD MI355X GPUs, with Actor TP1/PP4/**EP8**, Rollout TP8/EP1/DP1 per engine, DAPO-Math-17k, GSPO/GRPO, Router Replay R3, QAT/FP8/BF16 modes, FP8 KV cache and long answers. Its default training workload uses 64 prompts × 8 rollout responses, 2048 max prompt and 8192 max response tokens.
