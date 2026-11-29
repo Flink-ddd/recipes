@@ -161,3 +161,68 @@ trajectories without checking the actual sampled tokens, RNG and optimizer
 digests. Record FAILED/BLOCKED/NOT_RUN explicitly rather than marking PASS.
 
 **No GPU experiments were executed as part of this PR.**
+
+
+## Docker Hub -> new full-depth source image (no old Docker environment needed)
+
+On the head node, with Git, Docker and Python installed, and enough scratch
+space to save the derived image:
+
+~~~bash
+git clone --branch feat/dsv4-43l-4node-no-dp-20261129 \
+  https://github.com/RL-Align/recipes.git
+cd recipes
+export WORK=/shared/dsv4-43l
+
+# Inspect exact pins; replace host paths in site configs separately.
+cat models/deepseek-v4/rocm/full-43l-no-dp/sources.lock.json
+
+# Show the exact Docker command without touching GPUs or building.
+python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py \
+  --work "$WORK" --arch gfx950 --dry-run
+
+# Full dependency/source build and image export; this compiles the pinned
+# gfx950 libraries and may require adequate CPU RAM and disk space.
+python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py \
+  --work "$WORK" --arch gfx950 --export
+~~~
+
+The builder pulls the immutable Docker Hub image digest, fetches the exact
+RL-Kernel dsv4-rocm and verl main SHAs, checks their HEAD in the image,
+compiles the pinned gfx950 vLLM/TE libraries with the repository's existing
+script, saves the new image, and writes a non-overwriting runtime lock and
+archive SHA256. On actual MI300X/gfx942 hardware replace --arch gfx950
+with --arch gfx942; do not mix architectures in one run.
+
+On the remaining three nodes, load the *same* exported archive after
+checking its SHA256 against the lock. Verify that docker image inspect
+returns the exact same image ID. Asset paths must be mounted at the
+same absolute location across hosts. Do not copy host-specific runtime
+receipts or use the source image as a GPU success record.
+
+This image builder validates only the software source identity, **not** the
+full-model runtime correctness. The existing strict trainer still needs the
+multi-PP integration fixes documented above; do not start the 43L production
+load until those fixes and GPU qualification are present.
+
+### Full model and dataset acquisition
+
+Supply the complete original 43-layer model (all safetensors shards, model
+config, original FP8/FP4 scales, router metadata and tokenizer) at model.path
+from the config. Source is deepseek-ai/DeepSeek-V4-Flash at the exact model
+revision in sources.lock.json. A previous 4L/7L local checkpoint is invalid.
+If authorized and network access is available, the AMD engineer may use the
+Hugging Face CLI to fetch the pinned snapshot. Record a manifest with SHA256
+of every shard and non-weight file; share the identical snapshot with all
+four nodes. Do not invent a missing expected SHA.
+
+Prepare native DAPO-Math-17k parquet train and validation splits at the
+pinned dataset revision with original questions, ground truths and
+reward routing (prefer the upstream verl script/schema). Validate
+the actual record counts, prompt encoding and original reward implementation;
+a generated-copy task is not a replacement. The planner only checks paths
+and 43L config when --check-assets is passed, not the dataset semantics.
+
+After code fixes, record separate strict CPU/GPU/RCCL preflight receipts
+for each of M1/M2/M3 and require an independently verified PASS for every
+trained version before publishing the three-column performance matrix.
