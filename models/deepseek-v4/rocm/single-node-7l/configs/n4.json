@@ -62,8 +62,8 @@
       "required_updates": 3
     },
     "lcc": {
-      "status": "NOT_COMPLETED",
-      "source": "historical 2026-11-28 formal N1-N3 only"
+      "status": "INTERRUPTED_UPDATE_1_MI308X",
+      "source": "2026-11-29 AMD MI308X stopped during first formal LCC update, not accepted"
     }
   },
   "notes": [
