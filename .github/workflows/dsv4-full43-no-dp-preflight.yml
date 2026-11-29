@@ -1,0 +1,22 @@
+name: DSV4 43L No-DP Static Contracts
+on:
+  pull_request:
+    paths:
+      - "models/deepseek-v4/rocm/full-43l-no-dp/**"
+      - "tests/test_full43l_no_dp.py"
+      - ".github/workflows/dsv4-full43-no-dp-preflight.yml"
+  push:
+    branches:
+      - feat/dsv4-43l-4node-no-dp-20261129
+    paths:
+      - "models/deepseek-v4/rocm/full-43l-no-dp/**"
+      - "tests/test_full43l_no_dp.py"
+      - ".github/workflows/dsv4-full43-no-dp-preflight.yml"
+
+jobs:
+  static-no-dp-plans:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check M1/M2/M3 topology and fail-closed contracts
+        run: python3 -m unittest discover -s tests -p 'test_full43l_no_dp.py' -v
