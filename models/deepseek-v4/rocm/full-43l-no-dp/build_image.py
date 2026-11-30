@@ -50,12 +50,24 @@ def main():
         raise RuntimeError("commit recipes before building; move site config outside checkout")
     tag = "rl-align/dsv4-43l-no-dp:{}-{}".format(args.arch, head[:12])
     cmd = [
-        "docker", "build", "--pull", "--file", str(BOOK / "Dockerfile"),
-        "--tag", tag, "--build-arg", "BASE_IMAGE=" + base,
-        "--build-arg", "RLK_SHA=" + kernel,
-        "--build-arg", "VERL_SHA=" + verl,
-        "--build-arg", "GPU_ARCH=" + args.arch,
-        "--build-arg", "RECIPE_COMMIT=" + head, str(ROOT),
+        "docker",
+        "build",
+        "--pull",
+        "--file",
+        str(BOOK / "Dockerfile"),
+        "--tag",
+        tag,
+        "--build-arg",
+        "BASE_IMAGE=" + base,
+        "--build-arg",
+        "RLK_SHA=" + kernel,
+        "--build-arg",
+        "VERL_SHA=" + verl,
+        "--build-arg",
+        "GPU_ARCH=" + args.arch,
+        "--build-arg",
+        "RECIPE_COMMIT=" + head,
+        str(ROOT),
     ]
     if args.dry_run:
         print(json.dumps({"status": "DRY_RUN", "docker_build": cmd}, indent=2))
@@ -72,7 +84,7 @@ def main():
     check = (
         'test "$(git -C /opt/dsv4/RL-Kernel rev-parse HEAD)" = "' + kernel + '" && '
         'test "$(git -C /opt/dsv4/verl rev-parse HEAD)" = "' + verl + '" && '
-        'test -r /opt/dsv4/lib/rlk-isolated-kfd.so'
+        "test -r /opt/dsv4/lib/rlk-isolated-kfd.so"
     )
     run(["docker", "run", "--rm", "--entrypoint", "/bin/bash", image_id, "-lc", check])
     record = {
