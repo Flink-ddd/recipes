@@ -402,6 +402,7 @@ def test_aggregate_means_and_cumulative_consistency(tmp_path):
     cells = agg.aggregate([run], tmp_path / "out", lock_file(tmp_path))["cells"]["N1"]
     def value(key):
         return cells[key]["value"]
+
     assert value("actor_topology") == "2/1/1" and value("rollout_gpus") == 1
     assert value("fixed_consistency") == "PASS" and value("effective_steps") == "3/3"
     # one rank's receipt: 3 updates x (6 parity + 6 fresh + 10 fixed), never rank-multiplied
