@@ -1,0 +1,8 @@
+results/
+runs/
+*.zip
+*.tar
+*.tar.zst
+*.pt
+*.safetensors
+__pycache__/
