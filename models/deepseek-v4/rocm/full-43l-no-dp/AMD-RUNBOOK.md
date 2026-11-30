@@ -93,6 +93,12 @@ python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py \
 
 Save the *derived* image ID and source lock. Transfer the same image across four nodes, verify its hash after loading and confirm the real GPU architecture and matching binaries. The original Docker Hub dependency is not full-43L-qualified.
 
+## Current AMD delivery boundary
+
+**P0 / current delivery: Matrix A M4-1 only.** Complete the original 43-layer model on 4×8 MI300X, Actor TP1/PP4/EP8 and four node-local TP8 Rollout engines, three effective native-DAPO GRPO updates, independent raw-FP32 Zero Mismatch at v0–v3, per-engine readback/fresh-fixed audit and real performance metrics. **P1 / follow-up within Matrix A:** M4-2 and M4-3 PP2/PP4 engine layouts, after M4-1 is qualified; they do not block the initial M4-1 acceptance.
+
+**Matrix B (C1–C5) is optional Phase 2, excluded from the current AMD milestone.** AMD is **not required** to implement the EP4/TP4 variants, execute C cases or deliver Matrix B numerical/performance reports now. `NOT_RUN` for C1–C5 is the correct expected status for this delivery and must not fail its acceptance. If Matrix B is commissioned later, it receives separate implementation, hardware-capacity and validation gates. This boundary does not waive any strict checks required for an M4 result labelled `PASS`.
+
 ## 5. Full-model experiment matrix and performance order
 
 **Recommended order: M4-1 → M4-2 → M4-3.** The Actor is deliberately unchanged at 32 GPUs. Each Rollout phase occupies 32 GPUs, changing only engine count and Pipeline depth.
@@ -113,9 +119,9 @@ After the independent three-update strict acceptance, complete a separately logg
 
 Use the same original model/data/precision and workload across all three profiles. Report separately when the upstream verl implementation uses QAT/FP8 or a different model/engine layout; such results can be functional references, but must not be advertised as identical strict-bitwise samples or same-load speedup without matched conditions.
 
-### Numerical consistency sweep (Matrix B)
+### Numerical consistency sweep (Matrix B — optional Phase 2; not in current AMD delivery)
 
-The three M4 performance profiles above **keep** their verl-aligned 32-GPU Actor TP1/PP4/EP8 baseline. The following separate Matrix B adds TP/EP numerical coverage without introducing unmatched throughput comparisons:
+**Reference only — do not include these cases in the current AMD acceptance plan.** The three M4 performance profiles above keep their verl-aligned 32-GPU Actor TP1/PP4/EP8 baseline. The following optional Matrix B defines a future TP/EP numerical study without introducing unmatched throughput comparisons:
 
 | Case | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout GPUs (one engine) | Primary validation |
 | --- | --- | ---: | --- | ---: | --- |
@@ -160,7 +166,7 @@ A failure in model capacity, native reward, numerical readback, any valid optimi
 
 ## 8. AMD delivery package
 
-For each candidate provide:
+For each **Matrix A candidate actually attempted** in the agreed delivery scope, provide the following. Matrix B C1–C5 artifacts are **not required** for the current milestone:
 
 - `status.json`: `NOT_RUN` / `BLOCKED` / `FAIL` / `PASS`, execution stage, failure reason and source/image lock.
 - `site.json` with private host details redacted where required; physical GPU mapping, actual interface, architecture, RDMA result and cluster diagnostics.
