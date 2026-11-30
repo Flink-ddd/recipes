@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """CPU-only regression tests. They do NOT certify full-model GPU/bitwise support."""
+
 import json
 import runpy
 import unittest
@@ -39,9 +40,10 @@ class TestFull43NoDPPlan(unittest.TestCase):
                 self.assertEqual(len(c["actor"]["layer_split"]), pp)
                 preview = proposed_command(c)
                 self.assertFalse(preview["execution_allowed"])
-                self.assertEqual(preview["environment"]["RLK_DSV4_PP_SPLIT"], ",".join(
-                    str(x) for x in c["actor"]["layer_split"]
-                ))
+                self.assertEqual(
+                    preview["environment"]["RLK_DSV4_PP_SPLIT"],
+                    ",".join(str(x) for x in c["actor"]["layer_split"]),
+                )
                 self.assertIn("trainer.nnodes=2", preview["shell_preview"])
                 self.assertIn("rollout", preview["shell_preview"])
 
