@@ -11,7 +11,7 @@ RL-Align / RL-Kernel + verl + Megatron-LM Actor + vLLM Rollout.
 - **Start here:** [AMD four-node runbook](full-43l-no-dp/AMD-RUNBOOK.md) — prerequisites, input data, initial commands, rollout/actor configuration, implementation blockers, real GPU acceptance and deliverables.
 - **CPU-only entry point:** [amd_preflight.sh](full-43l-no-dp/amd_preflight.sh) — inspect a selected M2/M4 candidate and produce a Docker build plan. It does **not** launch multi-node training.
 - **Upstream reference:** [verl ROCm four-node GRPO launcher](https://github.com/verl-project/verl/blob/main/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh). Its Actor TP1/PP4/EP8 uses 32 GPU ranks. Our M4-1 matches the physical parallel layout for functional comparison; M4-2 and M4-3 vary Rollout pipeline depth and engine count.
-- **Acceptance:** use full original 43-layer model and DAPO mathematics; three effective GRPO updates, independent raw-FP32 Zero Mismatch at v0–v3, full stage readback and fresh/fixed audits. CPU and Docker results are not GPU acceptance.
+- **Acceptance and performance:** full original 43-layer DAPO training, three effective GRPO updates, independent FP32 Zero Mismatch, then five warmups and twenty measured steps. See the [performance receipt and reporting contract](full-43l-no-dp/PERFORMANCE.md). CPU and Docker results are not GPU acceptance.
 
 
 ## Experimental families
