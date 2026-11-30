@@ -6,6 +6,7 @@ This is NOT an executable/accepted GPU recipe. In particular, the current
 RL-Align/verl trainer still contains a two-stage-only parity receipt check.
 No numerical consistency outcome can be inferred from this planner.
 """
+
 import argparse
 import ipaddress
 import json
@@ -42,13 +43,15 @@ def check(config, *, require_assets=False):
         raise ValueError("scope must remain CANDIDATE_UNVALIDATED until GPU acceptance")
     actor, rollout = c["actor"], c["rollout"]
     stages, split = len(SPLITS[group]), list(SPLITS[group])
-    if any(actor.get(k) != v for k, v in dict(
-        tp=1, pp=stages, ep=1, etp=1, cp=1, dp=1, layer_split=split
-    ).items()):
+    if any(
+        actor.get(k) != v
+        for k, v in dict(tp=1, pp=stages, ep=1, etp=1, cp=1, dp=1, layer_split=split).items()
+    ):
         raise ValueError("actor must be TP1/EP1/ETP1/CP1/DP1 with the exact 43L PP split")
-    if any(rollout.get(k) != v for k, v in dict(
-        tp=1, pp=stages, ep=1, dp=1, instances=1, layer_split=split
-    ).items()):
+    if any(
+        rollout.get(k) != v
+        for k, v in dict(tp=1, pp=stages, ep=1, dp=1, instances=1, layer_split=split).items()
+    ):
         raise ValueError("rollout must be one TP1/PP{}/EP1/DP1 instance".format(stages))
     if len(split) != stages or sum(split) != LAYER_COUNT or split[0] < 3 or min(split) < 1:
         raise ValueError("pipeline split must cover all original 43 layers; first stage owns hash layers")
@@ -73,9 +76,7 @@ def check(config, *, require_assets=False):
         if not Path(c["dataset"][name]).is_absolute():
             raise ValueError("dataset {} must be absolute".format(name))
     nodes = c["nodes"]
-    if len(nodes) != 4 or [n["role"] for n in nodes] != [
-        "actor", "actor", "rollout", "rollout"
-    ]:
+    if len(nodes) != 4 or [n["role"] for n in nodes] != ["actor", "actor", "rollout", "rollout"]:
         raise ValueError("nodes 0/1 must be actor, 2/3 rollout; both roles on two nodes")
     if nodes[0].get("ssh") != "local":
         raise ValueError("head node ssh must be local")
@@ -174,20 +175,30 @@ def proposed_command(c):
         settings["++ray_kwargs.ray_init.runtime_env.env_vars." + k] = v
     argv = ["python3", "-m", "verl.experimental.rl_kernel.main_ppo", "--config-name", "dsv4_grpo"]
     argv += ["{}={}".format(k, json.dumps(v, separators=(",", ":"))) for k, v in settings.items()]
-    return {"environment": env, "argv": argv, "shell_preview": " ".join(
-        ["{}={}".format(k, shlex.quote(v)) for k, v in env.items()] +
-        [shlex.quote(x) for x in argv]
-    ), "execution_allowed": False, "reason": "Known framework blockers require source patches and GPU qualification"}
+    return {
+        "environment": env,
+        "argv": argv,
+        "shell_preview": " ".join(
+            ["{}={}".format(k, shlex.quote(v)) for k, v in env.items()] + [shlex.quote(x) for x in argv]
+        ),
+        "execution_allowed": False,
+        "reason": "Known framework blockers require source patches and GPU qualification",
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
-    parser.add_argument("--check-assets", action="store_true", help="verify mounted checkpoint and parquet files")
+    parser.add_argument(
+        "--check-assets", action="store_true", help="verify mounted checkpoint and parquet files"
+    )
     parser.add_argument("--output", type=Path, help="save a non-executable planning JSON")
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
-    plan = {"validation": check(config, require_assets=args.check_assets), "candidate": proposed_command(config)}
+    plan = {
+        "validation": check(config, require_assets=args.check_assets),
+        "candidate": proposed_command(config),
+    }
     rendered = json.dumps(plan, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
