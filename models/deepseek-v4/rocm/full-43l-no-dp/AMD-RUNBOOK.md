@@ -113,6 +113,26 @@ After the independent three-update strict acceptance, complete a separately logg
 
 Use the same original model/data/precision and workload across all three profiles. Report separately when the upstream verl implementation uses QAT/FP8 or a different model/engine layout; such results can be functional references, but must not be advertised as identical strict-bitwise samples or same-load speedup without matched conditions.
 
+### Numerical consistency sweep (Matrix B)
+
+The three M4 performance profiles above **keep** their verl-aligned 32-GPU Actor TP1/PP4/EP8 baseline. The following separate Matrix B adds TP/EP numerical coverage without introducing unmatched throughput comparisons:
+
+| Case | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout GPUs (one engine) | Primary validation |
+| --- | --- | ---: | --- | ---: | --- |
+| **C1** | 1/4/8 | 32 | 8/1/1 | 8 | Single M4-1 TP8 engine, frozen-token reference |
+| **C2** | 1/4/4 | 32 | 8/1/1 | 8 | Expert-group EP4 versus EP8 |
+| **C3** | 1/4/8 | 32 | 4/1/1 | 4 | Tensor TP4 versus TP8 |
+| **C4** | 1/4/8 | 32 | 4/2/1 | 8 | TP4 plus cross-node PP2 |
+| **C5** | 1/4/8 | 32 | 8/2/1 | 16 | TP8 plus cross-node PP2 |
+
+These are **not executable M4 JSON profiles**. They need separate CPU contracts, source changes and *real GPU* qualification before running. Actor TP is fixed at 1. In C2, EP4 on 32 Actor ranks means **two EP4 expert groups in each of four PP stages**, so expert replication and memory change; it is not simply a lower setting on the same EP8 ownership. TP4 with PP1/PP2 may exceed MI300X GPU capacity. Stop at any unqualified capacity, model load or numerical kernel limitation and record `BLOCKED`.
+
+For each genuinely executable C case, retain **two distinct independent bitwise comparisons**: (1) Actor versus the associated Rollout over identical actual response-token IDs at the same policy version; (2) the C configuration versus **C1**, using a fixed original checkpoint and identical response-token IDs. Both require exact finite FP32 word comparisons and separate mismatch counts. Record numerical differences even if the within-case comparison passes; do not label cross-configuration parity PASS without independent proof.
+
+After capacity qualification, apply the same original DAPO mathematics, three effective GRPO updates, v0–v3 policy versions, weight readback and fresh/fixed audits to accepted variants. Save per-case source/image/model hashes, hardware, comparable sample IDs, peak HBM, first-divergence traces and `PASS` / `FAIL` / `BLOCKED` / `NOT_RUN` receipts.
+
+**Benchmark separation:** the Rollout GPU count varies from 4 to 16 in C cases, so comparing raw C1–C5 throughput as an equal-resource benchmark would be misleading. **Matrix A (M4-1～M4-3)** remains the matched-32-GPU performance comparison with five warmup and twenty measured steps. Matrix B is the numeric-consistency sensitivity sweep.
+
 ## 6. Implementation gates and code ownership
 
 | Gate | Engineering requirement | Repository |

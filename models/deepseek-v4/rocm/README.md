@@ -56,6 +56,24 @@ First complete independent **raw-FP32 Zero Mismatch**, actual stage and model re
 
 When comparing the functional verl baseline, match checkpoint, precision, dataset, seed, batch and answer-length limits. Verl's QAT/FP8 proximity metric **does not** satisfy our independent bitwise gate. Never compare unlike GPU architectures as a same-hardware speedup.
 
+### Matrix B — TP/EP numerical consistency sweep (proposed)
+
+The M4-1～M4-3 table above is **Matrix A: performance and scalability**. It keeps Actor TP1/PP4/EP8 and Rollout TP8 fixed, changing Rollout Pipeline depth and engine count. To assess flexible parallelism independently, **Matrix B** varies exactly one principal TP/EP dimension at a time while using the same full 43-layer checkpoint and fixed reference response tokens.
+
+| Case | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout GPUs (one engine) | Purpose / qualification gate |
+|---|---|---:|---|---:|---|
+| **C1** | 1/4/8 | 32 | 8/1/1 | 8 | Numerical reference: select one node-local TP8 engine from M4-1 |
+| **C2** | 1/4/4 | 32 | 8/1/1 | 8 | Isolate Actor EP4 vs EP8; verify changed expert-group layout and full-model HBM |
+| **C3** | 1/4/8 | 32 | 4/1/1 | 4 | Isolate Rollout TP4 vs TP8; full checkpoint must fit on four GPUs |
+| **C4** | 1/4/8 | 32 | 4/2/1 | 8 | TP4 combined with two Pipeline stages; verify stage-local weights and communication |
+| **C5** | 1/4/8 | 32 | 8/2/1 | 16 | TP8 with two Pipeline stages; reuse the topology concept of one M4-2 engine |
+
+**All C cases are new *unimplemented, GPU-unvalidated candidates*, not executable M4 JSON profiles.** Actor TP remains 1, and the Actor remains allocated all 32 GPUs. C2 changes the expert grouping within the eight ranks per Pipeline Stage: EP4 yields two expert groups per Stage and changes expert replication/aggregation. It must not be described as the same expert ownership as EP8. C3/C4 may fail MI300X memory or kernel feasibility and must report `BLOCKED` rather than silently truncating the model.
+
+**Numerical acceptance is separate from performance:** first compare each Actor/Rollout pair's independently computed raw finite FP32 logprobs over *identical valid response token IDs* and the original weights; require zero bit mismatches. Also compare C2–C5 to C1 on the **same fixed tokens**, recording the cross-configuration mismatch count separately. Cross-configuration equality is an additional stronger goal, **not** an automatic consequence of Actor/Rollout parity. If training is feasible, require three genuine DAPO GRPO updates, v0–v3 versions, full weight readback and post-update fresh/fixed audit. Hold model revision, dataset, tokenizer, numerical precision, prompt/response IDs and reward contract fixed.
+
+Do **not** compare C1–C5 raw throughput as if they used the same active GPU count. Matrix A remains the matched 32-GPU performance benchmark; Matrix B focuses on numerical sensitivity and explicit implementation/memory gates. See the [AMD Runbook](full-43l-no-dp/AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b) for execution and reporting requirements.
+
 ### Two-node and special communication diagnostics
 
 The [M2-1/M2-2/M2-3 candidates](full-43l-no-dp/topology-matrix/configs/) remain **separate diagnostic prototypes**, not the main 32-GPU performance matrix. The original four-host **cross-node TP8 (2 ranks/host)** stress case is archived under [cross-node TP8 diagnostic](full-43l-no-dp/topology-matrix/diagnostics/cross-node-tp8-4node.json), not falsely presented as a throughput-optimal M4-1.
