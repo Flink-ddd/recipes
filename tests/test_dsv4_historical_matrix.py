@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """Checks that original N1–N5 historical proof is not confused with new DP1 43L plans."""
+
 import json
 import unittest
 from pathlib import Path
@@ -35,7 +36,13 @@ class TestSevenLayerEvidenceContracts(unittest.TestCase):
                     self.assertEqual(p["actor"]["expert_dp"], 1)
                 self.assertEqual(
                     p["workloads"]["lcc"]["status"],
-                    ("PASS_3_UPDATES_HISTORICAL_MI300X" if index <= 3 else "INTERRUPTED_UPDATE_1_MI308X" if index == 4 else "NOT_RUN")
+                    (
+                        "PASS_3_UPDATES_HISTORICAL_MI300X"
+                        if index <= 3
+                        else "INTERRUPTED_UPDATE_1_MI308X"
+                        if index == 4
+                        else "NOT_RUN"
+                    ),
                 )
 
     def test_historical_evidence_is_not_new_four_node_profile(self):
