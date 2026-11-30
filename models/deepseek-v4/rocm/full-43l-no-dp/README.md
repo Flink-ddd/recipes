@@ -2,6 +2,8 @@
 
 **Status: technical roadmap + CPU-only topology contracts. NO new two-node or four-node full-model GPU run has passed yet.**
 
+**AMD handoff:** Follow the [four-node runbook](AMD-RUNBOOK.md) for environment preparation, CPU-only checks, original checkpoint/DAPO requirements, full-model capacity gating, implementation PR ownership, strict GPU acceptance and W&B deliverables. Use [amd_preflight.sh](amd_preflight.sh) only for topology and Docker dry-run preparation — it is **not** a GPU launcher.
+
 Current strict RL-Align/RL-Kernel Actor: TP1; target Rollout: TP8 with intra-node TP and inter-node PP. Actor and Rollout use the same selected physical GPU pool **in separate phases**; GPU needs are the **maximum** of their phase footprints, not the sum. Each role has one logical model. The proposed initial full-model configurations use EP1, ETP1 and CP1.
 
 Full untruncated DeepSeek-V4-Flash original 43 layers, native DAPO-Math-17k (original math rewards), true model generation, genuine GRPO updates, independent raw-FP32 Actor/Rollout comparisons. This work is separate from measured historical 7L N1–N5 [results](../single-node-7l/README.md).
@@ -76,6 +78,8 @@ Verified from the current fork source at the pinned SHAs in [sources.lock.json](
 If any numerical issue arises, preserve exact first-divergence evidence, implement the minimal correct fix in separate RL-Kernel/verl PRs, rebuild the source-locked image and revalidate. Never loosen bitwise equality or invent a successful step. Do not merge framework PRs automatically.
 
 ## CPU preflight and Docker environment preparation
+
+**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The following commands are intentionally non-executing and are retained for manual inspection; AMD should use the runbook's consistent M4-3 example, actual site variables and `gfx942` for MI300X.
 
 Use the linked six files in [topology-matrix/configs](topology-matrix/configs/). With installed Git, Docker and Python on the AMD head node, clone `recipes:main`, copy one JSON to an actual writable shared work directory, fill node IPs, model path, Parquet, network interface/actual GPU architecture and confirmed RDMA status.
 
