@@ -27,7 +27,11 @@ ACTIVE_NOTE = "8 prompts x 16 responses"
 
 # (label, key, definition)
 ROWS = [
-    ("Actor PP/TP/EP", "actor_topology", "Actor pipeline/tensor/expert parallel sizes from the group profile."),
+    (
+        "Actor PP/TP/EP",
+        "actor_topology",
+        "Actor pipeline/tensor/expert parallel sizes from the group profile.",
+    ),
     ("Actor GPUs", "actor_gpus", "Physical GPUs used by the actor phase (profile)."),
     ("Rollout TP", "rollout_tp", "vLLM rollout tensor-parallel size (profile)."),
     ("Rollout GPUs", "rollout_gpus", "Physical GPUs used by the rollout phase (profile)."),
@@ -48,8 +52,16 @@ ROWS = [
         "Cumulative over the DAPO trajectory: per update, training-batch parity + post-update fresh audit + "
         "post-update fixed audit. Logical tokens: one rank's parity receipt, never rank-multiplied.",
     ),
-    ("**Mismatch Count**", "mismatch_count", "Cumulative FP32 bitwise mismatching tokens, same scope as Compared Tokens."),
-    ("Mean Abs Diff", "mean_abs_diff", "Mean |actor - rollout| logprob, weighted by compared tokens, same scope."),
+    (
+        "**Mismatch Count**",
+        "mismatch_count",
+        "Cumulative FP32 bitwise mismatching tokens, same scope as Compared Tokens.",
+    ),
+    (
+        "Mean Abs Diff",
+        "mean_abs_diff",
+        "Mean |actor - rollout| logprob, weighted by compared tokens, same scope.",
+    ),
     ("Max Abs Diff", "max_abs_diff", "Maximum |actor - rollout| logprob over the same scope."),
     (
         "Rollout Time (s/step)",
@@ -76,13 +88,21 @@ ROWS = [
         "actor_logprob_seconds",
         "actor_logprob_seconds of training-parity-rank-*.json (max over ranks): actor recompute before PPO.",
     ),
-    ("Reference Logprob Time (s/step)", "reference_logprob_seconds", "No reference model (use_kl_loss False)."),
+    (
+        "Reference Logprob Time (s/step)",
+        "reference_logprob_seconds",
+        "No reference model (use_kl_loss False).",
+    ),
     (
         "Actor Train Time (s/step)",
         "actor_train_seconds",
         "actor_train_seconds of updated-rank-*.json (max over ranks): native train_batch only.",
     ),
-    ("Actor Train Throughput (tok/s)", "actor_train_tok_s", "response_tokens / Actor Train Time, per step then mean."),
+    (
+        "Actor Train Throughput (tok/s)",
+        "actor_train_tok_s",
+        "response_tokens / Actor Train Time, per step then mean.",
+    ),
     (
         "Total Train Time (s/step)",
         "total_train_seconds",
@@ -112,7 +132,11 @@ ROWS = [
         "e2e_seconds",
         "end_to_end_step_seconds of steps.json: whole step incl. stage switching, restore, sync and all audits.",
     ),
-    ("Mean Response Length", "response_length", "response_tokens / samples of the training batch, mean over steps."),
+    (
+        "Mean Response Length",
+        "response_length",
+        "response_tokens / samples of the training batch, mean over steps.",
+    ),
     ("Mean Reward", "reward", "Mean raw_reward of the training batch samples, mean over steps."),
     (
         "Mean Reward per Step",
@@ -299,7 +323,10 @@ def advantage_cell(result):
     total = result.get("advantage")
     if total is None:
         return None, "no reward-advantage receipt (or no raw_rewards/group_ids) for the effective updates"
-    return f"mean|A| {total['mean_abs']:.4g}, std {total['std']:.4g}, nonzero {total['nonzero']}/{total['samples']}", None
+    return (
+        f"mean|A| {total['mean_abs']:.4g}, std {total['std']:.4g}, nonzero {total['nonzero']}/{total['samples']}",
+        None,
+    )
 
 
 def cell(value, reason=None):
@@ -326,8 +353,12 @@ def rollout_digest(path):
 
 def rollout_identity(cells, columns, label="DAPO"):
     """Cross-group target-dataset rollout token identity from the per-group digests (computed, never assumed)."""
-    columns = [g for g in columns if cells[g]["dapo_rollout_sha256"]["value"] != BLOCKED]  # groups that were run
-    found = {g: cells[g]["dapo_rollout_sha256"] for g in columns if cells[g]["dapo_rollout_sha256"].get("sha256")}
+    columns = [
+        g for g in columns if cells[g]["dapo_rollout_sha256"]["value"] != BLOCKED
+    ]  # groups that were run
+    found = {
+        g: cells[g]["dapo_rollout_sha256"] for g in columns if cells[g]["dapo_rollout_sha256"].get("sha256")
+    }
     if not found:
         return dict(status=NA, text=f"{label} rollout token identity: N/A (no generated-batch evidence)")
     digests = {c["sha256"] for c in found.values()}
@@ -387,7 +418,9 @@ def parity_component(directory, warnings):
         status=PASS if not first["mismatch_count"] else FAIL,
         compared_tokens=first["compared_tokens"],
         mismatch_count=first["mismatch_count"],
-        mean_abs_diff=weighted_mean([(r["mean_abs_diff"], r.get("compared_tokens", r["expected_tokens"])) for r in rows])
+        mean_abs_diff=weighted_mean(
+            [(r["mean_abs_diff"], r.get("compared_tokens", r["expected_tokens"])) for r in rows]
+        )
         if rows
         else None,
         max_abs_diff=max(r["max_abs_diff"] for r in rows) if rows else None,
@@ -410,11 +443,16 @@ def verification_component(kind, value):
 def cumulative(components):
     """Cumulative consistency cells; any missing component or field makes the cell N/A with a reason."""
     if not components:
-        return {k: (None, "no update recorded") for k in ("compared_tokens", "mismatch_count", "mean_abs_diff", "max_abs_diff")}
+        return {
+            k: (None, "no update recorded")
+            for k in ("compared_tokens", "mismatch_count", "mean_abs_diff", "max_abs_diff")
+        }
     absent = [c for c in components if c.get("missing")]
     if absent:
         reason = "missing evidence: " + ", ".join(c["missing"] for c in absent)
-        return {k: (None, reason) for k in ("compared_tokens", "mismatch_count", "mean_abs_diff", "max_abs_diff")}
+        return {
+            k: (None, reason) for k in ("compared_tokens", "mismatch_count", "mean_abs_diff", "max_abs_diff")
+        }
     out = {}
     for key, fn in (
         ("compared_tokens", sum),
@@ -422,7 +460,11 @@ def cumulative(components):
         ("max_abs_diff", max),
     ):
         vals = [c[key] for c in components]
-        out[key] = (None, f"field {key} missing in a component") if any(v is None for v in vals) else (fn(vals), None)
+        out[key] = (
+            (None, f"field {key} missing in a component")
+            if any(v is None for v in vals)
+            else (fn(vals), None)
+        )
     avg = weighted_mean([(c["mean_abs_diff"], c["compared_tokens"]) for c in components])
     out["mean_abs_diff"] = (avg, None if avg is not None else "mean_abs_diff missing or zero compared tokens")
     return out
@@ -471,7 +513,10 @@ def step_record(base, step, profile, warnings):
     for key in ("actor_train_tok_s", "total_train_seconds"):
         if metrics[key] is None and key not in why:
             why[key] = "needs actor_logprob_seconds, response tokens and a positive train time"
-    audit = [read(base / f"v{n}-{d}" / "execution.json") for d in ("post-generate", "actor-audit", "fixed-actor", "fixed-rollout")]
+    audit = [
+        read(base / f"v{n}-{d}" / "execution.json")
+        for d in ("post-generate", "actor-audit", "fixed-actor", "fixed-rollout")
+    ]
     if all(a and "seconds" in a for a in audit):
         metrics["audit_seconds"] = sum(a["seconds"] for a in audit)
     else:
@@ -489,15 +534,19 @@ def step_record(base, step, profile, warnings):
     # Offload/restore: actor phase wall time outside the measured compute.
     actor_exec = read(base / f"update-{n}" / "execution.json")
     if actor_exec and "seconds" in actor_exec and updated and metrics["actor_logprob_seconds"] is not None:
-        value = actor_exec["seconds"] - metrics["actor_logprob_seconds"] - max(
-            u["actor_train_and_checkpoint_seconds"] for u in updated
+        value = (
+            actor_exec["seconds"]
+            - metrics["actor_logprob_seconds"]
+            - max(u["actor_train_and_checkpoint_seconds"] for u in updated)
         )
         if value < 0:
             warnings.append(f"{base}: update-{n} offload/restore time {value:.6g}s is negative; clamped to 0")
             value = 0.0
         metrics["offload_restore_seconds"] = value
     else:
-        why["offload_restore_seconds"] = f"update-{n}/execution.json, updated-rank or training-parity receipt missing"
+        why["offload_restore_seconds"] = (
+            f"update-{n}/execution.json, updated-rank or training-parity receipt missing"
+        )
     # Policy loss: mean over last-PP-stage ranks (non-empty lists) of the summed microbatch losses.
     losses = []
     for path in sorted((base / f"update-{n}").glob(f"native-loss-rank*-v{n}.json")):
@@ -515,8 +564,10 @@ def step_record(base, step, profile, warnings):
     fixed = read(base / f"v{n}-fixed-actor" / "verification.json") or step.get("fixed_verification")
     components = [
         parity or dict(missing=f"update-{n}/training-parity-rank-*.json"),
-        verification_component("post_update_fresh", fresh) or dict(missing=f"v{n}-actor-audit/verification.json"),
-        verification_component("post_update_fixed", fixed) or dict(missing=f"v{n}-fixed-actor/verification.json"),
+        verification_component("post_update_fresh", fresh)
+        or dict(missing=f"v{n}-actor-audit/verification.json"),
+        verification_component("post_update_fixed", fixed)
+        or dict(missing=f"v{n}-fixed-actor/verification.json"),
     ]
     if step.get("attempted_error"):  # update refused: every absent value is absent because of the refusal
         why = {k: f"update {n} refused ({step['attempted_error']}); {v}" for k, v in why.items()}
@@ -548,7 +599,9 @@ def dataset_result(base, profile, warnings, label="DAPO"):
         vals = [r["metrics"][key] for r in used]
         if not used and attempted:  # real values of the refused step, shown with a marker by the caller
             value = attempted["metrics"][key]
-            perf[key] = (value, None) if value is not None else (None, attempted["why"].get(key) or "value missing")
+            perf[key] = (
+                (value, None) if value is not None else (None, attempted["why"].get(key) or "value missing")
+            )
             if value is not None:
                 marked.add(key)
         elif not used:
@@ -556,7 +609,10 @@ def dataset_result(base, profile, warnings, label="DAPO"):
         elif any(v == FAIL for v in vals):
             perf[key] = (FAIL, next(r["why"].get(key) for r in used if r["metrics"][key] == FAIL))
         elif any(v is None for v in vals):
-            perf[key] = (None, next(r["why"].get(key) for r in used if r["metrics"][key] is None) or "value missing")
+            perf[key] = (
+                None,
+                next(r["why"].get(key) for r in used if r["metrics"][key] is None) or "value missing",
+            )
         else:
             perf[key] = (mean(vals), None)
     if used or not attempted:
@@ -585,7 +641,11 @@ def attempted_record(base, k, profile, warnings, label="DAPO"):
     directory = base / f"update-{k}"
     if not directory.is_dir():
         return None
-    errors = sorted((int(p.stem.rsplit("-", 1)[1]), p) for p in directory.glob("error-*.json") if p.stem.rsplit("-", 1)[1].isdigit())
+    errors = sorted(
+        (int(p.stem.rsplit("-", 1)[1]), p)
+        for p in directory.glob("error-*.json")
+        if p.stem.rsplit("-", 1)[1].isdigit()
+    )
     error = (read(errors[0][1]) or {}).get("error") if errors else None
     if not error:
         return None  # no failure receipt: nothing is recorded as attempted
@@ -621,13 +681,20 @@ def attempted_cause(base, k, profile):
     invalid = sum(1 for p in preds if p == "[INVALID]")
     sources = sorted({s["reward_source"] for s in samples if s.get("reward_source")})
     has_pred = any(p is not None for p in preds)
-    return dict(samples=len(samples), cap=cap, at_cap=at_cap, invalid=invalid, has_pred=has_pred, reward_sources=sources)
+    return dict(
+        samples=len(samples),
+        cap=cap,
+        at_cap=at_cap,
+        invalid=invalid,
+        has_pred=has_pred,
+        reward_sources=sources,
+    )
 
 
 def cause_text(cause):
     text = f"{cause['at_cap']}/{cause['samples']} responses at the {cause['cap']}-token response cap"
     if cause.get("has_pred", True):  # math rewards only: the token-level lcc reward has no `pred`
-        text += f"; {cause['invalid']}/{cause['samples']} samples with reward_evidence pred \"[INVALID]\""
+        text += f'; {cause["invalid"]}/{cause["samples"]} samples with reward_evidence pred "[INVALID]"'
     if cause["reward_sources"]:
         text += f"; reward source {', '.join(cause['reward_sources'])} (native reward function, unchanged)"
     return text
@@ -644,8 +711,14 @@ def cause_notes(cells, columns):
     if not found:
         return []
     if len(set(found.values())) == 1:
-        return [f"† Cause (from the recorded rollout batch, {', '.join(found)}): {next(iter(found.values()))}."]
-    return ["† Cause (from the recorded rollout batch), per group: " + "; ".join(f"{g}: {t}" for g, t in found.items()) + "."]
+        return [
+            f"† Cause (from the recorded rollout batch, {', '.join(found)}): {next(iter(found.values()))}."
+        ]
+    return [
+        "† Cause (from the recorded rollout batch), per group: "
+        + "; ".join(f"{g}: {t}" for g, t in found.items())
+        + "."
+    ]
 
 
 def correctness_source(name, state):
@@ -707,24 +780,40 @@ def group_cells(name, profile, state, group_dir, warnings, correctness=None, tar
     for key in PERF_KEYS:
         gated(key, lambda key=key: dapo["perf"][key])
     digest = rollout_digest(group_dir / target / "v0-generate" / "generated-batch.json")
-    gated("dapo_rollout_sha256", lambda: (digest[0][:16], None) if digest else (None, f"{target}/v0-generate/generated-batch.json absent"))
+    gated(
+        "dapo_rollout_sha256",
+        lambda: (digest[0][:16], None)
+        if digest
+        else (None, f"{target}/v0-generate/generated-batch.json absent"),
+    )
     gated("advantage_stats", lambda: advantage_cell(dapo))
     gated("reward_per_step", lambda: reward_per_step_cell(dapo))
-    cells["cross_config"] = cell(None, "computed across groups (aggregate): needs at least two groups with generation evidence")
+    cells["cross_config"] = cell(
+        None, "computed across groups (aggregate): needs at least two groups with generation evidence"
+    )
     if digest and not blocked:
         cells["dapo_rollout_sha256"].update(sha256=digest[0], samples=digest[1], tokens=digest[2])
     if dapo["attempted"] and not blocked:
         for key in dapo["marked"]:  # effective_steps keeps its plain "n/3": a refused update is never counted
-            cells[key].update(marker="†", footnote=dapo["attempted"]["attempted_note"], cause=dapo["attempted"].get("attempted_cause"))
+            cells[key].update(
+                marker="†",
+                footnote=dapo["attempted"]["attempted_note"],
+                cause=dapo["attempted"].get("attempted_cause"),
+            )
     gated("target_workload", lambda: target_workload(dapo, uv, state, label))
     gated("independent_verifier", lambda: verifier_status(dapo, uv, fixed, label))
     copy_uv = copy["update_verification"]
     copy_cells = dict(
-        fixed_weight=cells["fixed_consistency"]["value"] if copy_fixed is None else (BLOCKED if blocked else cell(*copy_fixed)["value"]),
+        fixed_weight=cells["fixed_consistency"]["value"]
+        if copy_fixed is None
+        else (BLOCKED if blocked else cell(*copy_fixed)["value"]),
         source_run=str(correctness[0]) if correctness else None,
         three_update=BLOCKED if blocked else update_state(copy, copy_uv),
         verified_updates=BLOCKED if blocked else (copy_uv or {}).get("completed_updates", NA),
-        consistency={k: (BLOCKED if blocked else (v if v is not None else NA)) for k, (v, _) in copy["consistency"].items()},
+        consistency={
+            k: (BLOCKED if blocked else (v if v is not None else NA))
+            for k, (v, _) in copy["consistency"].items()
+        },
         consistency_reasons={k: why for k, (_, why) in copy["consistency"].items() if why},
         scope="copy task (functional correctness): same cumulative scope as the DAPO consistency rows",
     )
@@ -733,7 +822,11 @@ def group_cells(name, profile, state, group_dir, warnings, correctness=None, tar
 
 def fixed_result(fixed, state):
     if fixed:
-        return (PASS, None) if fixed.get("status") == PASS else (FAIL, fixed.get("error") or "fixed verification not PASS")
+        return (
+            (PASS, None)
+            if fixed.get("status") == PASS
+            else (FAIL, fixed.get("error") or "fixed verification not PASS")
+        )
     if state.get("fixed_weight") == FAIL:
         return FAIL, "summary.json fixed_weight FAIL; no verification.json"
     return None, "fixed-rollout/verification.json absent"
@@ -747,7 +840,10 @@ def effective_steps(result, uv, label="DAPO"):
         a = result["attempted"]
         return f"{len(ok)}/{UPDATES}", f"update {a['update']} attempted but refused: {a['attempted_error']}"
     if result["records"]:
-        return f"{len(ok)}/{UPDATES}", "update-verification.json not PASS; counting per-step fresh+fixed verifier PASS only"
+        return (
+            f"{len(ok)}/{UPDATES}",
+            "update-verification.json not PASS; counting per-step fresh+fixed verifier PASS only",
+        )
     return None, f"no {label} update recorded"
 
 
@@ -758,10 +854,17 @@ def update_state(result, uv):
 
 
 def target_workload(result, uv, state, label="DAPO"):
-    if uv and uv.get("status") == PASS and uv.get("completed_updates") == UPDATES and len(result["used"]) == UPDATES:
+    if (
+        uv
+        and uv.get("status") == PASS
+        and uv.get("completed_updates") == UPDATES
+        and len(result["used"]) == UPDATES
+    ):
         return PASS, None
     if state.get("target_load") == FAIL or uv or result["records"]:
-        return FAIL, state.get("target_error") or (uv or {}).get("error") or f"{label} trajectory did not complete 3 verified updates"
+        return FAIL, state.get("target_error") or (uv or {}).get(
+            "error"
+        ) or f"{label} trajectory did not complete 3 verified updates"
     return None, f"{label} target workload not run"
 
 
@@ -809,9 +912,11 @@ def pick_runs(run_roots, prefer=None):
         if is_smoke_run(root):  # diagnostic feasibility run: never part of the formal matrix
             continue
         policy = read(root / "resource-policy.json")
-        names = set(policy["selected_groups"]) if policy and "selected_groups" in policy else {
-            g for g, s in summary.items() if s.get("status") != "DEFERRED"
-        }
+        names = (
+            set(policy["selected_groups"])
+            if policy and "selected_groups" in policy
+            else {g for g, s in summary.items() if s.get("status") != "DEFERRED"}
+        )
         for g in GROUPS:
             if g in names and g in summary:
                 candidates[g].append((root, summary[g]))
@@ -823,11 +928,15 @@ def pick_runs(run_roots, prefer=None):
     for g, found in candidates.items():
         if len(found) > 1:
             pick = [f for f in found if preferred and f[0] == preferred[0]]
-            if not pick and not preferred:  # the one run with formal lcc evidence supplies the target trajectory
+            if (
+                not pick and not preferred
+            ):  # the one run with formal lcc evidence supplies the target trajectory
                 pick = [f for f in found if (f[0] / g / "lcc").is_dir()]
                 pick = pick if len(pick) == 1 else []
             if not pick:
-                raise ValueError(f"group {g} selected in several runs ({', '.join(str(f[0]) for f in found)}); use --prefer RUN")
+                raise ValueError(
+                    f"group {g} selected in several runs ({', '.join(str(f[0]) for f in found)}); use --prefer RUN"
+                )
             found = pick
         if found:
             chosen[g] = found[0]
@@ -859,7 +968,9 @@ def index_files(root, scope):
 
 def commands(run_root, group, only=None):
     found = []
-    scopes = [run_root / group / s for s in only] if only else [run_root / group, run_root / "common-fixed-actor"]
+    scopes = (
+        [run_root / group / s for s in only] if only else [run_root / group, run_root / "common-fixed-actor"]
+    )
     for scope in scopes:
         for dirpath, _, files in os.walk(scope, followlinks=True):
             if "command.json" in files:
@@ -988,12 +1099,14 @@ def compare_pair(a, b, fields):
     state_digest); fields absent on both sides for an update are omitted.
     """
     rows, compared = [], 0
-    for ua, ub in zip(a, b):
+    for ua, ub in zip(a, b, strict=False):
         for field in fields:
             va, vb = ua.get(field), ub.get(field)
             if va is None or vb is None:
                 if field in DIGEST_FIELDS and (ua.get("legacy_digest") or ub.get("legacy_digest")):
-                    rows.append(dict(update=ua["update"], field=field, status="NOT_COMPARABLE", reason=LEGACY_DIGEST))
+                    rows.append(
+                        dict(update=ua["update"], field=field, status="NOT_COMPARABLE", reason=LEGACY_DIGEST)
+                    )
                 continue
             compared += 1
             entry = dict(update=ua["update"], field=field, status="MATCH" if va == vb else "DIVERGES")
@@ -1035,8 +1148,12 @@ def cross_config(fps):
     v0 = {g: fps[g][0] for g in present}
     per_group_v0 = {
         g: dict(
-            tokens_sha256=x["tokens_sha256"], tokens=x["tokens"], samples=len(x["rewards"]),
-            reward_mean=mean(x["rewards"]), reward_min=min(x["rewards"]), reward_max=max(x["rewards"]),
+            tokens_sha256=x["tokens_sha256"],
+            tokens=x["tokens"],
+            samples=len(x["rewards"]),
+            reward_mean=mean(x["rewards"]),
+            reward_min=min(x["rewards"]),
+            reward_max=max(x["rewards"]),
         )  # fmt: skip
         for g, x in v0.items()
     }
@@ -1052,11 +1169,17 @@ def cross_config(fps):
         row = dict(update=k)
         rows = [fps[g][k - 1] for g in core if len(fps[g]) >= k]
         for field in TRAJECTORY_FIELDS:
-            values = {g: json.dumps(fps[g][k - 1].get(field), sort_keys=True) for g in core if len(fps[g]) >= k and fps[g][k - 1].get(field) is not None}
+            values = {
+                g: json.dumps(fps[g][k - 1].get(field), sort_keys=True)
+                for g in core
+                if len(fps[g]) >= k and fps[g][k - 1].get(field) is not None
+            }
             if field in DIGEST_FIELDS and any(r.get("legacy_digest") for r in rows):
                 row[field] = LEGACY_DIGEST
             else:
-                row[field] = NA if len(values) < 2 else ("MATCH" if len(set(values.values())) == 1 else "DIVERGES")
+                row[field] = (
+                    NA if len(values) < 2 else ("MATCH" if len(set(values.values())) == 1 else "DIVERGES")
+                )
             row[field + "_groups"] = sorted(values)
         per_update.append(row)
     compared_total, comparisons, all_rows = 0, {}, []
@@ -1090,7 +1213,11 @@ def cross_config(fps):
         )  # fmt: skip
     cells = {}
     for g in present:
-        v_tok = "MATCH" if g == ref or per_group_v0[g]["tokens_sha256"] == per_group_v0[ref]["tokens_sha256"] else "MISMATCH"
+        v_tok = (
+            "MATCH"
+            if g == ref or per_group_v0[g]["tokens_sha256"] == per_group_v0[ref]["tokens_sha256"]
+            else "MISMATCH"
+        )
         v_rew = "MATCH" if g == ref or tuple(v0[g]["rewards"]) == tuple(v0[ref]["rewards"]) else "MISMATCH"
         if g == ref:
             cells[g] = "reference"
@@ -1108,7 +1235,9 @@ def cross_config(fps):
             if c["status"] == "DIVERGES" and any(r["status"] == "NOT_COMPARABLE" for r in c["rows"]):
                 traj += f" (weight digests {LEGACY_DIGEST})"
             cells[g] = f"v0 tokens {v_tok}, rewards {v_rew}, trajectory {traj}"
-    return dict(status="OK", reference=ref, groups=present, v0=v0_info, trajectory=trajectory, n5=n5, cells=cells)
+    return dict(
+        status="OK", reference=ref, groups=present, v0=v0_info, trajectory=trajectory, n5=n5, cells=cells
+    )
 
 
 def compute_cross_config(chosen, target, cells):
@@ -1143,7 +1272,8 @@ def cross_config_md(columns, cross):
         x = v0["per_group"].get(g)
         lines.append(
             f"| {g} | {x['tokens_sha256']} | {x['tokens']} | {x['samples']} | {fmt(x['reward_mean'])} | {fmt(x['reward_min'])} | {fmt(x['reward_max'])} |"
-            if x else f"| {g} |" + " N/A |" * 6
+            if x
+            else f"| {g} |" + " N/A |" * 6
         )
     lines += [
         "",
@@ -1178,7 +1308,10 @@ def cross_config_md(columns, cross):
             for d in t["divergences"]
         ]
     else:
-        lines += ["", f"Trajectory {t['status']} across {', '.join(t['groups'])} ({t['compared_fields']} field comparisons against {t['reference']})."]
+        lines += [
+            "",
+            f"Trajectory {t['status']} across {', '.join(t['groups'])} ({t['compared_fields']} field comparisons against {t['reference']}).",
+        ]
     if any(r["status"] == "NOT_COMPARABLE" for c in t["comparisons"].values() for r in c["rows"]):
         lines += ["", f"Weight digests: {LEGACY_DIGEST}; these receipts predate model/optimizer digests."]
     n5 = cross.get("n5")
@@ -1186,7 +1319,11 @@ def cross_config_md(columns, cross):
     if n5:
         lines.append(
             f"- vs {n5['reference']}: tokens/rewards {n5['status']}"
-            + (f"; first divergence at update {n5['first_divergence']['update']}, field {n5['first_divergence']['field']}" if n5["first_divergence"] else "")
+            + (
+                f"; first divergence at update {n5['first_divergence']['update']}, field {n5['first_divergence']['field']}"
+                if n5["first_divergence"]
+                else ""
+            )
             + f". {n5['note']}"
         )
     else:
@@ -1272,7 +1409,9 @@ def fixed_suite_coverage(group_roots):
         response = first[rid].get("expected_tokens")
         out.append(
             dict(
-                id=rid, prompt_tokens=prompt, response_tokens=response,
+                id=rid,
+                prompt_tokens=prompt,
+                response_tokens=response,
                 total_tokens=prompt + response if prompt is not None and response is not None else None,
                 status={g: s[rid]["status"] if rid in s else NA for g, s in statuses.items()},
                 mismatch={g: s[rid].get("mismatch_count") if rid in s else NA for g, s in statuses.items()},
@@ -1280,18 +1419,24 @@ def fixed_suite_coverage(group_roots):
         )
     return dict(
         input_suite_sha256=sha,
-        lengths_source="evidence/fixed-input-suite.json (sha256 matches the verification)" if suite else "unavailable: suite file absent or hash differs",
+        lengths_source="evidence/fixed-input-suite.json (sha256 matches the verification)"
+        if suite
+        else "unavailable: suite file absent or hash differs",
         rows=out,
     )
 
 
 def gpu_note(columns):
     targets = {p["id"]: p for p in profiles()}
-    return "Active GPUs per phase (profile): " + "; ".join(
-        f"{g} actor {targets[g]['actor']['gpus']} (PP/TP/EP {targets[g]['actor']['pp']}/{targets[g]['actor']['tp']}/{targets[g]['actor']['ep']}), "
-        f"rollout {targets[g]['rollout']['gpus']}"
-        for g in columns
-    ) + "; phases reuse the same physical GPUs sequentially, so per-active-GPU rates divide by the phase's own GPU count and per-8-GPU rates by 8."
+    return (
+        "Active GPUs per phase (profile): "
+        + "; ".join(
+            f"{g} actor {targets[g]['actor']['gpus']} (PP/TP/EP {targets[g]['actor']['pp']}/{targets[g]['actor']['tp']}/{targets[g]['actor']['ep']}), "
+            f"rollout {targets[g]['rollout']['gpus']}"
+            for g in columns
+        )
+        + "; phases reuse the same physical GPUs sequentially, so per-active-GPU rates divide by the phase's own GPU count and per-8-GPU rates by 8."
+    )
 
 
 def evidence_notes(per_group, target="dapo"):
@@ -1301,7 +1446,9 @@ def evidence_notes(per_group, target="dapo"):
     """
     out = []
     if any(v["effective"] < UPDATES for v in per_group.values()):
-        text = f"Achieved: {TARGETS[target]['short']} effective updates " + ", ".join(f"{g} {v['effective']}/{UPDATES}" for g, v in per_group.items())
+        text = f"Achieved: {TARGETS[target]['short']} effective updates " + ", ".join(
+            f"{g} {v['effective']}/{UPDATES}" for g, v in per_group.items()
+        )
         refused = {g: v["attempted"] for g, v in per_group.items() if v["attempted"]}
         if refused:
             text += (
@@ -1319,7 +1466,9 @@ def evidence_notes(per_group, target="dapo"):
 
             head = "LCC passage source (pinned DAPO-Math-17k parquet rows of the recorded rollout requests): "
             if len({json.dumps(r, sort_keys=True) for r in sources.values()}) == 1:
-                out.append(head + render_lcc(next(iter(sources.values()))) + f" (identical in {', '.join(sources)}).")
+                out.append(
+                    head + render_lcc(next(iter(sources.values()))) + f" (identical in {', '.join(sources)})."
+                )
             else:
                 out.append(head + "; ".join(f"{g}: {render_lcc(r)}" for g, r in sources.items()) + ".")
         return out
@@ -1335,7 +1484,9 @@ def evidence_notes(per_group, target="dapo"):
             "selected prompts): "
         )
         if len({json.dumps(r, sort_keys=True) for r in selections.values()}) == 1:
-            out.append(head + render(next(iter(selections.values()))) + f" (identical in {', '.join(selections)}).")
+            out.append(
+                head + render(next(iter(selections.values()))) + f" (identical in {', '.join(selections)})."
+            )
         else:
             out.append(head + "; ".join(f"{g}: {render(r)}" for g, r in selections.items()) + ".")
     return out
@@ -1370,7 +1521,7 @@ def notes(revision, evidence=(), target="dapo", columns=GROUPS, lcc=None):
         sha = (lcc or {}).get("parquet_sha256")
         lcc_notes = [
             f"Target task: {LCC_TASK_NAME}, dataset key lcc: the policy must copy a passage of at most 1024 prompt tokens "
-            "(user message \"Copy the following text exactly, without any explanation:\" + passage). It is a verifiable "
+            '(user message "Copy the following text exactly, without any explanation:" + passage). It is a verifiable '
             "sequence-reproduction workload for validating the GRPO system, not a math or reasoning task.",
             "Reward (deterministic, reference-based, no shaping): 1 - EditDistance(out_ids, target_ids) / max(len(out_ids), "
             "len(target_ids), 1) over the generated TOKEN ids (one trailing EOS stripped, every other token incl. special "
@@ -1378,7 +1529,9 @@ def notes(revision, evidence=(), target="dapo", columns=GROUPS, lcc=None):
             "implemented in RL-Kernel examples/operators/dsv4_4l/long_context_copy.py (exact bit-parallel Levenshtein).",
             f"Passage source: consecutive user-message texts of the pinned DAPO-Math-17k revision {revision} "
             "(parquet rows from 1024 in file order, joined by a blank line, longest prefix within the 1024-token prompt, "
-            "text only, no math task is used)" + (f"; parquet sha256 {sha}" if sha else "") + "; per-passage source rows below.",
+            "text only, no math task is used)"
+            + (f"; parquet sha256 {sha}" if sha else "")
+            + "; per-passage source rows below.",
             "Seven-layer rewards are chance-level: the model (original layers 0-6 only) has no language capability, so its "
             "responses are not copies. This run validates the GRPO system (nonzero advantages, real gradients, updated "
             "parameters), strict FP32 consistency and performance, not learning or task quality.",
@@ -1395,7 +1548,9 @@ def notes(revision, evidence=(), target="dapo", columns=GROUPS, lcc=None):
     return common + list(evidence)
 
 
-def render_md(columns, cells, copy_cells, revision, evidence=(), target="dapo", lcc=None, coverage=None, cross=None):
+def render_md(
+    columns, cells, copy_cells, revision, evidence=(), target="dapo", lcc=None, coverage=None, cross=None
+):
     lines = [
         "### Seven-layer DeepSeek V4 — ROCm Performance & Consistency Matrix",
         "",
@@ -1464,7 +1619,9 @@ def coverage_md(columns, coverage, target):
     for r in suite["rows"]:
         lines.append(
             f"| {r['id']} | {fmt(r['prompt_tokens'] if r['prompt_tokens'] is not None else NA)} | {fmt(r['response_tokens'] if r['response_tokens'] is not None else NA)} | "
-            f"{fmt(r['total_tokens'] if r['total_tokens'] is not None else NA)} | " + " | ".join(str(r["status"][g]) for g in names) + " |"
+            f"{fmt(r['total_tokens'] if r['total_tokens'] is not None else NA)} | "
+            + " | ".join(str(r["status"][g]) for g in names)
+            + " |"
         )
     return lines + ["", f"Suite lengths: {suite['lengths_source']}.", ""]
 
@@ -1490,7 +1647,9 @@ def aggregate(run_roots, output, runtime_lock, prefer=None):
             root, gdir = None, Path("/nonexistent-run-root") / g
             state = dict(status="BLOCKED", reason="group not selected by any supplied run")
         source = correctness_source(g, state) if root else None
-        cells[g], copy_cells[g], dapo, copy = group_cells(g, targets[g], state, gdir, warnings, source, target)
+        cells[g], copy_cells[g], dapo, copy = group_cells(
+            g, targets[g], state, gdir, warnings, source, target
+        )
         copy_root = source[0] if source else root
         groups[g] = dict(
             run=str(root) if root else None,
@@ -1568,10 +1727,13 @@ def aggregate(run_roots, output, runtime_lock, prefer=None):
     lcc_info = dict(parquet_sha256=first_source.get("parquet_sha256"), source=first_source)
     coverage = dict(
         training={g: c for g, c in training_cov.items() if c},
-        fixed_suite=fixed_suite_coverage([(g, chosen[g][0]) for g in chosen if chosen[g][1].get("status") not in BLOCKED_STATES]),
+        fixed_suite=fixed_suite_coverage(
+            [(g, chosen[g][0]) for g in chosen if chosen[g][1].get("status") not in BLOCKED_STATES]
+        ),
     )
     (output / "matrix.md").write_text(
-        render_md(columns, cells, copy_cells, revision, evidence, target, lcc_info, coverage, cross), encoding="utf-8"
+        render_md(columns, cells, copy_cells, revision, evidence, target, lcc_info, coverage, cross),
+        encoding="utf-8",
     )
     with open(output / "matrix.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
@@ -1588,7 +1750,12 @@ def aggregate(run_roots, output, runtime_lock, prefer=None):
             target_dataset=target,
             target_task=LCC_TASK_NAME if target == "lcc" else "DAPO-Math-17k",
             rows=[
-                dict(metric=label.strip("*"), key=key, definition=definition, cells={g: cells[g][key] for g in columns})
+                dict(
+                    metric=label.strip("*"),
+                    key=key,
+                    definition=definition,
+                    cells={g: cells[g][key] for g in columns},
+                )
                 for label, key, definition in rows_for(target)
             ],
             groups=groups,
@@ -1629,8 +1796,16 @@ def provenance(lock, runtime_lock, runs, chosen, output, run_roots, correctness_
             f"--work {work} --image {lock.get('image_id')} --gpus {' '.join(map(str, gpus))} "
             f"--groups {' '.join(policy.get('selected_groups', names))} --runtime-lock {runtime_lock} "
             f"--health-receipt {root / 'health-receipt.json'}"
-            + (f" --resource-policy {work}/<shared-policy.json>" if (root / "resource-policy-lock.json").exists() else "")
-            + (f" --target-only --correctness-run {read(root / 'target-only.json', {}).get('correctness_run')} --target-dataset {read(root / 'target-only.json', {}).get('target_dataset', 'dapo')}" if (root / "target-only.json").exists() else "")
+            + (
+                f" --resource-policy {work}/<shared-policy.json>"
+                if (root / "resource-policy-lock.json").exists()
+                else ""
+            )
+            + (
+                f" --target-only --correctness-run {read(root / 'target-only.json', {}).get('correctness_run')} --target-dataset {read(root / 'target-only.json', {}).get('target_dataset', 'dapo')}"
+                if (root / "target-only.json").exists()
+                else ""
+            )
         )
     for root, names in (correctness_runs or {}).items():
         runs_out.append(
@@ -1675,7 +1850,9 @@ def provenance(lock, runtime_lock, runs, chosen, output, run_roots, correctness_
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--run", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)")
+    ap.add_argument(
+        "--run", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)"
+    )
     ap.add_argument("--output", type=Path, required=True, help="new, empty results directory")
     ap.add_argument("--runtime-lock", type=Path, required=True)
     ap.add_argument("--prefer", help="run root (or its name) that wins when a group appears in several runs")

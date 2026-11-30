@@ -35,30 +35,32 @@ def update_rows(run_root, group, dataset="lcc", cap=RESPONSE_CAP):
         receipt = json.loads((base / f"update-{update}" / "reward-advantage-rank-0.json").read_text())
         rewards, advantages = receipt["raw_rewards"], receipt["advantages"]
         fresh = step["fresh_verification"]
-        rows.append(dict(
-            update=update,
-            samples=len(samples),
-            prompt_len=[min(prompts), max(prompts)],
-            response_tokens=step["response_tokens"],
-            response_len_mean=round(statistics.mean(lengths), 1),
-            response_len_range=[min(lengths), max(lengths)],
-            truncated=f"{sum(n >= cap for n in lengths)}/{len(samples)}",
-            response_token_sha=_sha([s["response_ids"] for s in samples]),
-            reward_sha=_sha(rewards),
-            reward_mean=round(statistics.mean(rewards), 6),
-            reward_std=round(statistics.pstdev(rewards), 6),
-            advantage_nonzero=f"{sum(a != 0 for a in advantages)}/{len(advantages)}",
-            advantage_mean_abs=round(receipt["advantage_mean_abs"], 4),
-            advantage_std=round(receipt["advantage_std"], 4),
-            advantage_range=[round(min(advantages), 4), round(max(advantages), 4)],
-            generation_seconds=round(step["generation"]["seconds"], 1),
-            actor_seconds=round(step["actor"]["seconds"], 1),
-            policy_digest=fresh["policy_state_digest"][:16],
-            fresh=fresh["status"],
-            fresh_compared_tokens=fresh["compared_tokens"],
-            fresh_mismatch=fresh["mismatch_count"],
-            fixed=step.get("fixed_verification", {}).get("status"),
-        ))
+        rows.append(
+            dict(
+                update=update,
+                samples=len(samples),
+                prompt_len=[min(prompts), max(prompts)],
+                response_tokens=step["response_tokens"],
+                response_len_mean=round(statistics.mean(lengths), 1),
+                response_len_range=[min(lengths), max(lengths)],
+                truncated=f"{sum(n >= cap for n in lengths)}/{len(samples)}",
+                response_token_sha=_sha([s["response_ids"] for s in samples]),
+                reward_sha=_sha(rewards),
+                reward_mean=round(statistics.mean(rewards), 6),
+                reward_std=round(statistics.pstdev(rewards), 6),
+                advantage_nonzero=f"{sum(a != 0 for a in advantages)}/{len(advantages)}",
+                advantage_mean_abs=round(receipt["advantage_mean_abs"], 4),
+                advantage_std=round(receipt["advantage_std"], 4),
+                advantage_range=[round(min(advantages), 4), round(max(advantages), 4)],
+                generation_seconds=round(step["generation"]["seconds"], 1),
+                actor_seconds=round(step["actor"]["seconds"], 1),
+                policy_digest=fresh["policy_state_digest"][:16],
+                fresh=fresh["status"],
+                fresh_compared_tokens=fresh["compared_tokens"],
+                fresh_mismatch=fresh["mismatch_count"],
+                fixed=step.get("fixed_verification", {}).get("status"),
+            )
+        )
     return rows
 
 

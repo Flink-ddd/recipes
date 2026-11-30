@@ -202,10 +202,21 @@ def compare_actor_scores(first, second):
 
 # Per-dataset phase wall-clock limit; DAPO-Math-17k phases legitimately run longer than copy-task ones.
 DEFAULT_PHASE_TIMEOUT_SECONDS = 7200
-ACTOR_ALLOCATOR_ENV = ("PYTORCH_HIP_ALLOC_CONF=expandable_segments:True", "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True")
-TARGET_DATASETS = ("dapo", "lcc", "lccsmoke")  # lccsmoke is a diagnostic feasibility set, never part of the formal matrix
+ACTOR_ALLOCATOR_ENV = (
+    "PYTORCH_HIP_ALLOC_CONF=expandable_segments:True",
+    "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+)
+TARGET_DATASETS = (
+    "dapo",
+    "lcc",
+    "lccsmoke",
+)  # lccsmoke is a diagnostic feasibility set, never part of the formal matrix
 PHASE_TIMEOUT_SECONDS = {
-    "copy": 7200, "dapo": 8 * 3600, "lcc": 8 * 3600, "lccsmoke": DEFAULT_PHASE_TIMEOUT_SECONDS, None: DEFAULT_PHASE_TIMEOUT_SECONDS,
+    "copy": 7200,
+    "dapo": 8 * 3600,
+    "lcc": 8 * 3600,
+    "lccsmoke": DEFAULT_PHASE_TIMEOUT_SECONDS,
+    None: DEFAULT_PHASE_TIMEOUT_SECONDS,
 }
 
 
@@ -797,10 +808,14 @@ def check_health_receipt(health, image, gpus, profiles_to_run):
     ):
         raise ValueError("health/communication receipt does not qualify this exact runtime image")
     if not set(gpus) <= set(qualified):
-        raise ValueError(f"selected GPUs {sorted(gpus)} are not inside the receipt's qualified pool {sorted(qualified)}")
+        raise ValueError(
+            f"selected GPUs {sorted(gpus)} are not inside the receipt's qualified pool {sorted(qualified)}"
+        )
     too_big = [p["id"] for p in profiles_to_run if p["peak_physical_gpus"] > len(qualified)]
     if too_big:
-        raise ValueError(f"{', '.join(too_big)} need more GPUs than the {len(qualified)}-GPU qualified pool; use an 8-GPU receipt")
+        raise ValueError(
+            f"{', '.join(too_big)} need more GPUs than the {len(qualified)}-GPU qualified pool; use an 8-GPU receipt"
+        )
 
 
 def run(
@@ -930,7 +945,9 @@ def run(
                         raise RuntimeError(
                             f"N5 EP4 actor scores differ from EP1 actor: {cross['mismatch']} of {cross['expected']}"
                         )
-                    manifests = [json.loads((d / "policy-v0-manifest.json").read_text()) for d in (reference, common)]
+                    manifests = [
+                        json.loads((d / "policy-v0-manifest.json").read_text()) for d in (reference, common)
+                    ]
                     if not manifests[0] or manifests[0] != manifests[1]:
                         raise RuntimeError("N5 EP4 actor initial policy export differs from the EP1 export")
                     policy0 = reference / "policy-v0.pt"
@@ -972,7 +989,9 @@ def run(
             try:
                 resume = {}
                 if resume_root:
-                    count, r_policy, r_checkpoint, r_receipts = resume_plan(resume_root / name / target_dataset)
+                    count, r_policy, r_checkpoint, r_receipts = resume_plan(
+                        resume_root / name / target_dataset
+                    )
                     summary[name]["resume"] = dict(from_run=str(resume_root), completed_updates=count)
                     if count:
                         resume = dict(
@@ -984,7 +1003,9 @@ def run(
                     r_policy if resume else policies[name], target_dataset, **resume,
                 )  # fmt: skip
                 summary[name].update(
-                    target_load="PASS", target_updates=target["completed_updates"], target_dataset=target_dataset
+                    target_load="PASS",
+                    target_updates=target["completed_updates"],
+                    target_dataset=target_dataset,
                 )
                 if resume:
                     summary[name]["resume"]["links"] = target["resume_links"]
@@ -1003,7 +1024,8 @@ def run(
                 status="DEFERRED",
                 reason="not selected for this run; N5 EP4 experimental, GPU acceptance pending; no EP1 substitution",
                 primary_correctness_gate=all(
-                    summary[p["id"]]["status"] in ("CORRECTNESS_PASS", "TARGET_ONLY_PASS") for p in profiles()[:4]
+                    summary[p["id"]]["status"] in ("CORRECTNESS_PASS", "TARGET_ONLY_PASS")
+                    for p in profiles()[:4]
                 ),
             )
         write(run_root / "summary.json", summary)
@@ -1021,10 +1043,27 @@ def main():
     ap.add_argument("--resource-policy", type=Path)
     ap.add_argument("--health-receipt", type=Path, required=True)
     ap.add_argument("--fixed-actor", type=Path)
-    ap.add_argument("--target-only", action="store_true", help="skip copy-task training; run fixed-weight + the target dataset only")
-    ap.add_argument("--target-dataset", choices=TARGET_DATASETS, default="dapo", help="target workload; output goes to <group>/<dataset>/ (lccsmoke is diagnostic only)")
-    ap.add_argument("--correctness-run", type=Path, help="run root whose summary shows CORRECTNESS_PASS (needs --target-only)")
-    ap.add_argument("--resume-target", type=Path, help="earlier target-only run root to continue DAPO from (needs --target-only)")
+    ap.add_argument(
+        "--target-only",
+        action="store_true",
+        help="skip copy-task training; run fixed-weight + the target dataset only",
+    )
+    ap.add_argument(
+        "--target-dataset",
+        choices=TARGET_DATASETS,
+        default="dapo",
+        help="target workload; output goes to <group>/<dataset>/ (lccsmoke is diagnostic only)",
+    )
+    ap.add_argument(
+        "--correctness-run",
+        type=Path,
+        help="run root whose summary shows CORRECTNESS_PASS (needs --target-only)",
+    )
+    ap.add_argument(
+        "--resume-target",
+        type=Path,
+        help="earlier target-only run root to continue DAPO from (needs --target-only)",
+    )
     args = ap.parse_args()
     if args.target_only and not args.correctness_run:
         ap.error("--target-only requires --correctness-run")

@@ -79,7 +79,9 @@ def main():
     ap.add_argument("--dataset", default="copy")
     ap.add_argument("--gpus", nargs="+", type=int, required=True)
     ap.add_argument("--pattern", required=True)
-    ap.add_argument("--routed-dump-m", type=int, help="diagnostic: dump rollout routed rows for M-token batches")
+    ap.add_argument(
+        "--routed-dump-m", type=int, help="diagnostic: dump rollout routed rows for M-token batches"
+    )
     ap.add_argument("--rollout-group", help="diagnostic: rollout profile to score with (default: --group)")
     args = ap.parse_args()
     work, source = args.work.resolve(), args.source_run.resolve()
@@ -119,7 +121,9 @@ def main():
                 image_id=image,
                 runtime_lock_sources=runtime["sources"],
                 source_run=str(source),
-                source_provenance_sha256=hashlib.sha256((source / "provenance.json").read_bytes()).hexdigest(),
+                source_provenance_sha256=hashlib.sha256(
+                    (source / "provenance.json").read_bytes()
+                ).hexdigest(),
                 group=args.group,
                 version=args.version,
                 dataset=args.dataset,
@@ -143,7 +147,15 @@ def main():
             os.environ["RLK_ROUTED_ROWS_DUMP_DIR"] = "/outputs/routed-rows"
             os.environ["RLK_ROUTED_ROWS_DUMP_M"] = str(args.routed_dump_m)
         launch(
-            work, root, rows, image, rollout_profile, "rollout-score", rollout, version=args.version, policy=policy
+            work,
+            root,
+            rows,
+            image,
+            rollout_profile,
+            "rollout-score",
+            rollout,
+            version=args.version,
+            policy=policy,
         )
         verification_error = None
         try:
@@ -168,13 +180,20 @@ def main():
         # Compare traces per matching batch in a CPU container (no torch on the host).
         results = []
         batches = sorted(
-            {m[1] for p in (actor / "traces").glob("actor-rank-*-chunk-*-*") if (m := re.fullmatch(r"actor-rank-\d+-chunk-\d+-(.*)", p.name))}
+            {
+                m[1]
+                for p in (actor / "traces").glob("actor-rank-*-chunk-*-*")
+                if (m := re.fullmatch(r"actor-rank-\d+-chunk-\d+-(.*)", p.name))
+            }
         )
         for batch in batches:
             actors, rollouts = trace_dirs(actor, rollout, batch)
             if not actors or len(rollouts) != 1:
                 results.append(
-                    dict(batch=batch, error=f"need actor dirs and exactly one rollout dir, got {len(actors)}/{len(rollouts)}")
+                    dict(
+                        batch=batch,
+                        error=f"need actor dirs and exactly one rollout dir, got {len(actors)}/{len(rollouts)}",
+                    )
                 )
                 continue
             results.append(compare_batch(work, root, image, base, actors, rollouts[0], batch))

@@ -40,7 +40,10 @@ def compare_leaf(a, b):
     import torch
 
     detail = dict(
-        actor_dtype=str(a.dtype), rollout_dtype=str(b.dtype), actor_shape=list(a.shape), rollout_shape=list(b.shape)
+        actor_dtype=str(a.dtype),
+        rollout_dtype=str(b.dtype),
+        actor_shape=list(a.shape),
+        rollout_shape=list(b.shape),
     )
     if a.dtype != b.dtype:
         return "dtype-mismatch", detail
@@ -100,7 +103,9 @@ def compare(actor_dirs, rollout_dir, load):
     for d in actor_dirs:
         for e in json.loads((d / "manifest.json").read_text()):
             actor_events.append(dict(e, _dir=d))
-    rollout_events = [dict(e, _dir=rollout_dir) for e in json.loads((rollout_dir / "manifest.json").read_text())]
+    rollout_events = [
+        dict(e, _dir=rollout_dir) for e in json.loads((rollout_dir / "manifest.json").read_text())
+    ]
     pairs, miss_r, miss_a = pair_events(actor_events, rollout_events)
     records = []
     for (layer, name), occurrence, a, r in pairs:
@@ -121,7 +126,14 @@ def compare(actor_dirs, rollout_dir, load):
             )
         for path in sorted(xl.keys() ^ yl.keys()):
             records.append(
-                dict(order=len(records), layer=layer, name=name, occurrence=occurrence, leaf=path, status="unmatched-leaf")
+                dict(
+                    order=len(records),
+                    layer=layer,
+                    name=name,
+                    occurrence=occurrence,
+                    leaf=path,
+                    status="unmatched-leaf",
+                )
             )
     fmt = lambda d: [dict(layer=k[0], name=k[1], count=v) for k, v in d.items()]  # noqa: E731
     return dict(
