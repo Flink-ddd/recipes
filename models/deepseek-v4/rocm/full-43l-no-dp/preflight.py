@@ -80,7 +80,7 @@ def check(config, *, require_assets=False):
     if nodes[0].get("ssh") != "local":
         raise ValueError("head node ssh must be local")
     addresses = []
-    for i, node in enumerate(nodes):
+    for node in nodes:
         try:
             ip = ipaddress.IPv4Address(node["ip"])
         except (ipaddress.AddressValueError, KeyError) as e:
