@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "scope": "CANDIDATE_UNVALIDATED",
+  "name": "M2",
+  "description": "Four physical nodes, full 43 original DeepSeek-V4-Flash layers; actor and rollout each use two nodes; no data parallelism; 8 pipeline stages per role.",
+  "hardware": {
+    "nodes": 4,
+    "gpus_per_node": 8,
+    "arch": "gfx950",
+    "gpu_type": "MI355X"
+  },
+  "model": {
+    "path": "/shared/dsv4-43l/assets/DeepSeek-V4-Flash",
+    "original_layers": 43,
+    "mtp": false
+  },
+  "dataset": {
+    "name": "dapo",
+    "train": "/shared/dsv4-43l/data/dapo/train.parquet",
+    "val": "/shared/dsv4-43l/data/dapo/val.parquet",
+    "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674"
+  },
+  "work_dir": "/shared/dsv4-43l",
+  "nodes": [
+    {
+      "name": "node0",
+      "role": "actor",
+      "ip": "REPLACE_NODE0_IP",
+      "ssh": "local",
+      "gpus": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "node1",
+      "role": "actor",
+      "ip": "REPLACE_NODE1_IP",
+      "ssh": "REPLACE_NODE1_SSH",
+      "gpus": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "node2",
+      "role": "rollout",
+      "ip": "REPLACE_NODE2_IP",
+      "ssh": "REPLACE_NODE2_SSH",
+      "gpus": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "node3",
+      "role": "rollout",
+      "ip": "REPLACE_NODE3_IP",
+      "ssh": "REPLACE_NODE3_SSH",
+      "gpus": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "actor": {
+    "tp": 1,
+    "pp": 8,
+    "ep": 1,
+    "etp": 1,
+    "cp": 1,
+    "dp": 1,
+    "layer_split": [
+      6,
+      6,
+      6,
+      5,
+      5,
+      5,
+      5,
+      5
+    ]
+  },
+  "rollout": {
+    "tp": 1,
+    "pp": 8,
+    "ep": 1,
+    "dp": 1,
+    "instances": 1,
+    "layer_split": [
+      6,
+      6,
+      6,
+      5,
+      5,
+      5,
+      5,
+      5
+    ]
+  },
+  "grpo": {
+    "prompts": 8,
+    "responses_per_prompt": 16,
+    "prompt_limit": 1024,
+    "response_limit": 7168,
+    "effective_updates": 3,
+    "seed": 1234,
+    "kl_loss": false
+  },
+  "network": {
+    "ray_head": "REPLACE_NODE0_IP",
+    "ray_port": 16379,
+    "interface": "REPLACE_INTERFACE",
+    "rdma": "CONFIGURE_PER_CLUSTER"
+  }
+}

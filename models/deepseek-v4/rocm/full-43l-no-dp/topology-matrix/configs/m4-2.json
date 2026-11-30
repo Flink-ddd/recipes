@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "family": "dsv4-full-43l-no-dp-TP8-PP",
+  "name": "M4-2",
+  "scope": "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED",
+  "hardware": {
+    "nodes": 4,
+    "gpus_per_node": 8,
+    "architecture": "VERIFY_GFX942_OR_GFX950",
+    "model": "MI300X_OR_MI355X_AS_ALLOCATED"
+  },
+  "model": {
+    "name": "DeepSeek-V4-Flash",
+    "original_layers": 43,
+    "checkpoint_revision": "60d8d70770c6776ff598c94bb586a859a38244f1",
+    "checkpoint_dir": "CONFIGURE_FULL_ORIGINAL_MODEL_PATH",
+    "mtp": false
+  },
+  "dataset": {
+    "name": "DAPO-Math-17k",
+    "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674",
+    "train_path": "CONFIGURE_NATIVE_DAPO_PARQUET",
+    "val_path": "CONFIGURE_NATIVE_VALIDATION_PARQUET",
+    "reward": "ORIGINAL_NATIVE_MATH_REWARD"
+  },
+  "strategy": {
+    "actor_rollout_phase_reuse": true,
+    "requires_disjoint_residency": false,
+    "one_rollout_instance": true,
+    "requires_full_rank_readback": true
+  },
+  "actor": {
+    "tp": 1,
+    "pp": 2,
+    "ep": 1,
+    "etp": 1,
+    "cp": 1,
+    "dense_dp": 1,
+    "expert_dp": 1,
+    "layer_split": [
+      22,
+      21
+    ],
+    "physical_assignments": [
+      {
+        "node": 0,
+        "gpus": [
+          0
+        ]
+      },
+      {
+        "node": 1,
+        "gpus": [
+          0
+        ]
+      },
+      {
+        "node": 2,
+        "gpus": []
+      },
+      {
+        "node": 3,
+        "gpus": []
+      }
+    ]
+  },
+  "rollout": {
+    "tp": 8,
+    "pp": 4,
+    "ep": 1,
+    "cp": 1,
+    "dp": 1,
+    "layer_split": [
+      11,
+      11,
+      11,
+      10
+    ],
+    "physical_assignments": [
+      {
+        "node": 0,
+        "gpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "node": 1,
+        "gpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "node": 2,
+        "gpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "node": 3,
+        "gpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    ]
+  },
+  "grpo": {
+    "train_batch_prompts": 8,
+    "responses_per_prompt": 16,
+    "prompt_cap": 1024,
+    "response_cap": 7168,
+    "effective_updates": 3,
+    "seed": 1234,
+    "kl_loss": false
+  },
+  "site": {
+    "node_ips": [
+      "REPLACE_NODE0_IP",
+      "REPLACE_NODE1_IP",
+      "REPLACE_NODE2_IP",
+      "REPLACE_NODE3_IP"
+    ],
+    "network_interface": "REPLACE_RCCL_INTERFACE",
+    "shared_work_dir": "REPLACE_SHARED_WORK_DIR",
+    "rdma": "VERIFY_WITH_CLUSTER_ADMIN"
+  },
+  "notes": "Rollout node-local TP8, cross-node PP4; actor PP2 requires different stage ownership and rigorous sync readback.",
+  "gates": [
+    "FULL_43L_MODEL_ASSETS_HASHED",
+    "REAL_NODE_GPU_ALLOCATION_VERIFIED",
+    "RLK_TP8_PP_COMBINATION_ADAPTED",
+    "VERL_PP_STAGE_SYNCHRONIZATION_GENERALIZED",
+    "CROSS_NODE_RCCL_NUMERICAL_CONTRACT_VERIFIED",
+    "THREE_EFFECTIVE_DAPO_GRPO_UPDATES",
+    "BITWISE_RAW_FP32_ZERO_MISMATCH",
+    "POST_UPDATE_FRESH_FIXED_AUDIT_PASS",
+    "OFFLINE_WANDB_ZIP"
+  ]
+}

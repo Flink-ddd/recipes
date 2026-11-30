@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "scope": "PLANNING_ONLY_NOT_GPU_ACCEPTED",
+  "framework": {
+    "rl_kernel": {
+      "repo": "https://github.com/RL-Align/RL-Kernel",
+      "branch": "dsv4-rocm",
+      "commit": "363686d13c870bf65e62b6224c92bd40395f8ab0"
+    },
+    "verl": {
+      "repo": "https://github.com/RL-Align/verl",
+      "branch": "main",
+      "commit": "31290b9af3b1225e928fb9385a1014557fc7484e"
+    },
+    "vllm_base_commit": "c07d58dc82d75f7d1a947b3264b460384ec3e18d",
+    "megatron_base_commit": "97b50bdd936022ef58031c35db6d10581c181be0"
+  },
+  "base_image": {
+    "reference": "vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f",
+    "note": "Original 4L base; requires 43L compatible rebuild and validation, not 43L-certified."
+  },
+  "model": {
+    "repo": "deepseek-ai/DeepSeek-V4-Flash",
+    "revision": "60d8d70770c6776ff598c94bb586a859a38244f1",
+    "original_layers": 43,
+    "checkpoint_sha256": "NOT_AVAILABLE_NEEDS_MANIFEST"
+  },
+  "dataset": {
+    "name": "DAPO-Math-17k",
+    "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674"
+  },
+  "execution": {
+    "status": "BLOCKED_ON_PPINTEGRATION_AND_GPU_QUALIFICATION",
+    "dp": 1,
+    "mode": "strict-FP32-bitwise",
+    "claimed_passes": 0,
+    "kl_loss": false
+  }
+}

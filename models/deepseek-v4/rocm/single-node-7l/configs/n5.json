@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "name": "N5",
+  "scope": "HISTORICAL_SEVEN_LAYER_VALIDATION_PROFILE_NOT_A_STANDALONE_EXECUTOR",
+  "hardware": {
+    "nodes": 1,
+    "gpus_per_node": 8,
+    "primary_arch": "gfx942",
+    "historical_proof": "2026-11-27 MI300X (all N1-N5 copy), 2026-11-29 MI308X (N4/N5 copy)"
+  },
+  "model": {
+    "name": "DeepSeek-V4-Flash",
+    "original_layers": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "actor_pp_split": [
+      4,
+      3
+    ]
+  },
+  "actor": {
+    "tp": 1,
+    "pp": 2,
+    "ep": 4,
+    "etp": 1,
+    "cp": 1,
+    "dense_dp": 4,
+    "expert_dp": 1,
+    "gpus": 8
+  },
+  "rollout": {
+    "tp": 8,
+    "pp": 1,
+    "ep": 1,
+    "dp": 1,
+    "instances": 1,
+    "gpus": 8
+  },
+  "workloads": {
+    "fixed": {
+      "status": "PASS_HISTORICAL",
+      "response_tokens": 57,
+      "mismatch_count": 0
+    },
+    "copy": {
+      "status": "PASS_HISTORICAL",
+      "effective_updates": 3,
+      "required_updates": 3,
+      "mismatch_count": 0
+    },
+    "dapo": {
+      "status": "NUMERIC_PARITY_ONLY_NOT_TRAINING",
+      "compared_tokens": 907704,
+      "mismatch_count": 0,
+      "effective_updates": 0,
+      "required_updates": 3
+    },
+    "lcc": {
+      "status": "NOT_RUN",
+      "source": "2026-11-29 AMD MI308X formal N5 LCC never started"
+    }
+  },
+  "notes": [
+    "N5 actor Dense DP4/EP4 is historical fact; it violates the new 43L strict no-DP policy and is NOT a new no-DP example.",
+    "LCC was not completed on N4 and N5; never claim full 5/5 LCC PASS."
+  ],
+  "sources": [
+    "https://github.com/RL-Align/RL-Kernel/pull/711#issuecomment-7208249593",
+    "https://github.com/RL-Align/RL-Kernel/pull/711#issuecomment-7231590411",
+    "https://github.com/RL-Align/RL-Kernel/pull/873"
+  ]
+}

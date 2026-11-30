@@ -1,0 +1,36 @@
+name: DSV4 7L Evidence and 43L No-DP Contracts
+on:
+  pull_request:
+    paths:
+      - "models/deepseek-v4/rocm/README.md"
+      - "models/deepseek-v4/rocm/LEGACY-FOUR-LAYER-README.md"
+      - "models/deepseek-v4/rocm/single-node-7l/**"
+      - "models/deepseek-v4/rocm/full-43l-no-dp/**"
+      - "tests/test_dsv4_historical_matrix.py"
+      - "tests/test_full43l_no_dp.py"
+      - "tests/test_dsv4_tp8_pp_matrix.py"
+      - ".github/workflows/dsv4-full43-no-dp-preflight.yml"
+  push:
+    branches:
+      - feat/dsv4-43l-4node-no-dp-20261129
+    paths:
+      - "models/deepseek-v4/rocm/single-node-7l/**"
+      - "models/deepseek-v4/rocm/full-43l-no-dp/**"
+      - "tests/test_dsv4_historical_matrix.py"
+      - "tests/test_full43l_no_dp.py"
+      - "tests/test_dsv4_tp8_pp_matrix.py"
+      - ".github/workflows/dsv4-full43-no-dp-preflight.yml"
+
+jobs:
+  cpu-topology-and-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check planner and image builder
+        run: python3 -m py_compile models/deepseek-v4/rocm/full-43l-no-dp/preflight.py models/deepseek-v4/rocm/full-43l-no-dp/build_image.py models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py
+      - name: Four-node no-DP M1/M2/M3 constraints
+        run: python3 -m unittest discover -s tests -p 'test_full43l_no_dp.py' -v
+      - name: TP8/PP1-4 cross-node no-DP M2/M4 candidate contracts
+        run: python3 -m unittest discover -s tests -p 'test_dsv4_tp8_pp_matrix.py' -v
+      - name: Historical N1-N5 validation scope
+        run: python3 -m unittest discover -s tests -p 'test_dsv4_historical_matrix.py' -v
