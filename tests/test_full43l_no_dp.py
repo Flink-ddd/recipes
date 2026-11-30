@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: MIT
 """CPU-only regression tests. They do NOT certify full-model GPU/bitwise support."""
-import copy
 import json
 import runpy
 import unittest
