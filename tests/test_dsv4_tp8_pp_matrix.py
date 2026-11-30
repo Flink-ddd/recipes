@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """No-GPU contract checks for proposed TP8/PP1,2,4 DSV4 multi-node layouts."""
+
 import json
 import runpy
 import unittest
