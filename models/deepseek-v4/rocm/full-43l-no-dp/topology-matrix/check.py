@@ -18,7 +18,7 @@ EXPECTED = {
 
 KNOWN_BLOCKERS = [
     "RL-Kernel rollout currently accepts PP>=1 with TP1 OR PP1 with TP1/2/4/8; TP8+PP2/PP4 is NOT implemented in the strict path.",
-    "M2-1 and M4-1 require TP8 ranks split across nodes within a single PP stage: actual cross-node tensor-parallel collectives must be implemented and validated.",
+    "M2-1 and the archived four-node diagnostic require cross-host TP8 collectives; the new M4-1 has four node-local TP8 engines.",
     "verl strict trainer still checks fixed PP ranks [0,1] and has two-/four-GPU metrics; extend dynamic stage readback and audit to PP4.",
     "Actor PP2 vs Rollout PP4 requires original 43L checkpoint stage remapping and complete checked weight synchronization.",
     "Full 43L original DSV4 MoE/quantization, tokenizer, DAPO reward, memory footprint, and cross-node RCCL FP32 bitwise properties remain unverified.",
