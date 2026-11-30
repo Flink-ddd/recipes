@@ -37,13 +37,21 @@ TABLE_KEYS = [
 
 def series(rows, group, task, field):
     """(steps, values, effective flags); a non-effective (attempted) step is kept and flagged."""
-    pts = sorted((r["step"], r[field], r["effective"]) for r in rows if r["group"] == group and r["task"] == task and r[field] is not None)
+    pts = sorted(
+        (r["step"], r[field], r["effective"])
+        for r in rows
+        if r["group"] == group and r["task"] == task and r[field] is not None
+    )
     return [p[0] for p in pts], [p[1] for p in pts], [p[2] for p in pts]
 
 
 def task_means(rows, group, task, field):
     """Mean over effective steps only: an attempted, refused step never enters a mean."""
-    vals = [r[field] for r in rows if r["group"] == group and r["task"] == task and r["effective"] and r[field] is not None]
+    vals = [
+        r[field]
+        for r in rows
+        if r["group"] == group and r["task"] == task and r["effective"] and r[field] is not None
+    ]
     return mean(vals) if vals else None
 
 
@@ -64,7 +72,11 @@ def write_summary(path, groups, rows):
                 notes=v["notes"],
                 matrix={key: c["value"] for key, c in v["cells"].items()},
                 task_means={
-                    t: {f: task_means(rows, g, t, f) for f in rd.NUMERIC if f != "step" and task_means(rows, g, t, f) is not None}
+                    t: {
+                        f: task_means(rows, g, t, f)
+                        for f in rd.NUMERIC
+                        if f != "step" and task_means(rows, g, t, f) is not None
+                    }
                     for t in rd.TASKS
                 },
                 missing=sorted({f"{r['task']}/{f}" for r in v["rows"] for f in r["missing"]}),
@@ -73,8 +85,6 @@ def write_summary(path, groups, rows):
         },
     )
     Path(path).write_text(json.dumps(out, indent=2, default=str) + "\n", encoding="utf-8")
-
-
 
 
 def save(plt, fig, out, name):
@@ -92,7 +102,13 @@ def matrix_png(plt, groups, out):
     notes = rd.matrix_footnotes(groups)
     fig, ax = plt.subplots(figsize=(2.0 + 1.6 * len(cols), 0.38 * len(cells) + 1.0 + 0.3 * len(notes)))
     ax.axis("off")
-    table = ax.table(cellText=cells, colLabels=["Metric"] + cols, loc="center", cellLoc="center", colWidths=[0.4] + [0.6 / len(cols)] * len(cols))
+    table = ax.table(
+        cellText=cells,
+        colLabels=["Metric"] + cols,
+        loc="center",
+        cellLoc="center",
+        colWidths=[0.4] + [0.6 / len(cols)] * len(cols),
+    )
     table.auto_set_font_size(False)
     table.set_fontsize(9)
     table.scale(1, 1.3)
@@ -102,7 +118,10 @@ def matrix_png(plt, groups, out):
         if c == 0:
             cell.set_text_props(ha="left")
     short = rd.agg.TARGETS[rd.group_target(groups)]["short"]
-    ax.set_title(f"Seven-layer DeepSeek V4 - ROCm Performance & Consistency Matrix\n({short} target rows; N/A = no evidence)", fontsize=10)
+    ax.set_title(
+        f"Seven-layer DeepSeek V4 - ROCm Performance & Consistency Matrix\n({short} target rows; N/A = no evidence)",
+        fontsize=10,
+    )
     wrapped = "\n".join(textwrap.fill(n, 150) for n in notes)
     if wrapped:
         fig.text(0.02, 0.0, wrapped, fontsize=6, va="top", ha="left")
@@ -113,13 +132,15 @@ def summary_png(plt, groups, rows, out):
     tasks = [t for t in rd.target_tasks(groups) if any(r["task"] == t and r["effective"] for r in rows)]
     fig, axes = plt.subplots(1, max(len(tasks), 1), figsize=(6.5 * max(len(tasks), 1), 4.5), squeeze=False)
     shades = ["#4C78A8", "#F58518", "#54A24B", "#B279A2", "#9D755D", "#BAB0AC"]
-    for ax, task in zip(axes[0], tasks):
-        names = [g for g in groups if any(r["group"] == g and r["task"] == task and r["effective"] for r in rows)]
+    for ax, task in zip(axes[0], tasks, strict=False):
+        names = [
+            g for g in groups if any(r["group"] == g and r["task"] == task and r["effective"] for r in rows)
+        ]
         bottoms = [0.0] * len(names)
-        for (field, label), color in zip(STAGES, shades):
+        for (field, label), color in zip(STAGES, shades, strict=False):
             vals = [task_means(rows, g, task, field) for g in names]
             ax.bar(names, [v or 0.0 for v in vals], bottom=bottoms, label=label, color=color)
-            bottoms = [b + (v or 0.0) for b, v in zip(bottoms, vals)]
+            bottoms = [b + (v or 0.0) for b, v in zip(bottoms, vals, strict=False)]
         ax.set_title(f"{task}: mean stage seconds per step (absent stage = not drawn)")
         ax.set_ylabel("seconds")
     if tasks:
@@ -137,9 +158,9 @@ def lines(ax, rows, groups, field, title, tasks=None):
             x, y, eff = series(rows, g, t, field)
             if x:
                 ax.plot(x, y, STYLE[t], marker="o", color=COLORS[g], label=f"{g} {t}")
-                bad = [(a, b) for a, b, e in zip(x, y, eff) if not e]
+                bad = [(a, b) for a, b, e in zip(x, y, eff, strict=False) if not e]
                 if bad:  # attempted step that was refused: not an effective GRPO update
-                    ax.plot(*zip(*bad), linestyle="none", marker="X", markersize=11, markerfacecolor="white",
+                    ax.plot(*zip(*bad, strict=False), linestyle="none", marker="X", markersize=11, markerfacecolor="white",
                             markeredgecolor=COLORS[g], markeredgewidth=1.8, label=f"{g} {t} step (non-effective)")  # fmt: skip
                 drawn = True
     ax.set_title(title, fontsize=10)
@@ -158,7 +179,7 @@ def trajectories_png(plt, groups, rows, out):
     ]  # fmt: skip
     fig, axes = plt.subplots(2, 3, figsize=(15, 8))
     handles = False
-    for ax, (field, title) in zip(axes.flat, panels):
+    for ax, (field, title) in zip(axes.flat, panels, strict=False):
         handles = lines(ax, rows, groups, field, title) or handles
     if handles:
         axes[0][0].legend(fontsize=7)
@@ -171,7 +192,7 @@ def consistency_png(plt, groups, rows, out):
         ("mismatch_count", "Mismatch count (train vs rollout)"),
     ]  # fmt: skip
     fig, axes = plt.subplots(2, 2, figsize=(11, 8))
-    for ax, (field, title) in zip(axes.flat, panels):
+    for ax, (field, title) in zip(axes.flat, panels, strict=False):
         if not lines(ax, rows, groups, field, title) and field == "kl":
             ax.text(0.5, 0.4, rd.KL_REASON, ha="center", transform=ax.transAxes, fontsize=8)
     axes[0][0].legend(fontsize=7)
@@ -188,10 +209,16 @@ def logp_png(plt, groups, rows, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--runs", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)")
+    ap.add_argument(
+        "--runs", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)"
+    )
     ap.add_argument("--prefer", help="run root (or its name) that wins when a group appears in several runs")
     ap.add_argument("--output", type=Path, required=True, help="output directory (created)")
-    ap.add_argument("--runtime-lock", type=Path, help="runtime lock (supplies recipes_commit when the run provenance lacks it)")
+    ap.add_argument(
+        "--runtime-lock",
+        type=Path,
+        help="runtime lock (supplies recipes_commit when the run provenance lacks it)",
+    )
     args = ap.parse_args()
     try:
         groups, warnings = rd.load_groups(args.runs, args.prefer, args.runtime_lock)

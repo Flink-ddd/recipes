@@ -28,7 +28,14 @@ SECRET = re.compile(
     rb"(?i)(api[_-]?key|\bnetrc\b|\bpasswd\b|\bpassword\b|\bsecret\b|(access|auth|bearer|hf|api)[_-]?token"
     rb"|\"token\"\s*:|authorization:|\bhf_[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{20,}|\bsk-[A-Za-z0-9]{20,})"
 )
-VERIFIER_NAMES = {"verification.json", "update-verification.json", "steps.json", "result.json", "ep4-vs-ep1-actor.json", "execution.json"}
+VERIFIER_NAMES = {
+    "verification.json",
+    "update-verification.json",
+    "steps.json",
+    "result.json",
+    "ep4-vs-ep1-actor.json",
+    "execution.json",
+}
 
 
 def scan_secrets(root):
@@ -114,7 +121,11 @@ def build(
         if matrix_dir is None:
             matrix_dir = stage / "matrix"
             agg.aggregate(run_roots, matrix_dir, runtime_lock, prefer)
-        for name in ("matrix.md", "matrix.json", "matrix.csv"):  # the very files aggregate_matrix wrote, never re-rendered
+        for name in (
+            "matrix.md",
+            "matrix.json",
+            "matrix.csv",
+        ):  # the very files aggregate_matrix wrote, never re-rendered
             shutil.copyfile(Path(matrix_dir) / name, root / name)
         import matplotlib
 
@@ -141,15 +152,26 @@ def build(
         (cfg / "versions.json").write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8")
         for g, v in groups.items():
             c = v["config"]
-            (cfg / f"{g}-config.json").write_text(json.dumps(c, indent=2, default=str) + "\n", encoding="utf-8")
+            (cfg / f"{g}-config.json").write_text(
+                json.dumps(c, indent=2, default=str) + "\n", encoding="utf-8"
+            )
             rr = Path(c["run_root"])
-            for name in ("provenance.json", "summary.json", "resource-policy.json"):  # provenance.json = sources lock
+            for name in (
+                "provenance.json",
+                "summary.json",
+                "resource-policy.json",
+            ):  # provenance.json = sources lock
                 if (rr / name).is_file():
                     shutil.copy(rr / name, cfg / f"{g}-{rr.name}-{name}")
             pieces = [(rr, None)]
             if c["correctness_from"]:
                 src = Path(c["correctness_from"])
-                pieces = [(rr, c.get("target_dataset", "dapo")), (rr, "fixed-rollout"), (src, "copy"), (src, "fixed-rollout")]
+                pieces = [
+                    (rr, c.get("target_dataset", "dapo")),
+                    (rr, "fixed-rollout"),
+                    (src, "copy"),
+                    (src, "fixed-rollout"),
+                ]
             for owner, scope in pieces:
                 for p in verifier_files(owner, g, scope):
                     dest = root / "verifier" / owner.name / p.relative_to(owner)
@@ -170,7 +192,10 @@ def build(
         (root / "SYNC.md").write_text(sync_md(names, entity, project, base_url), encoding="utf-8")
         hits = scan_secrets(root)
         if hits:
-            raise RuntimeError("credential-like content found, refusing to package: " + "; ".join(f"{p} ({m!r})" for p, m in hits))
+            raise RuntimeError(
+                "credential-like content found, refusing to package: "
+                + "; ".join(f"{p} ({m!r})" for p, m in hits)
+            )
         output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as z:
             for p in sorted(root.rglob("*")):
@@ -190,12 +215,24 @@ def build(
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--runs", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)")
+    ap.add_argument(
+        "--runs", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)"
+    )
     ap.add_argument("--prefer", help="run root (or its name) that wins when a group appears in several runs")
     ap.add_argument("--output", type=Path, required=True, help="ZIP file to create (must not exist)")
-    ap.add_argument("--runtime-lock", type=Path, required=True, help="runtime lock (dataset revision, recipes commit)")
-    ap.add_argument("--matrix-dir", type=Path, help="existing aggregate_matrix.py output whose matrix.* files are packaged unchanged")
-    ap.add_argument("--wandb-dir", type=Path, help="write the offline W&B runs here (report directory) and copy the same set into the ZIP")
+    ap.add_argument(
+        "--runtime-lock", type=Path, required=True, help="runtime lock (dataset revision, recipes commit)"
+    )
+    ap.add_argument(
+        "--matrix-dir",
+        type=Path,
+        help="existing aggregate_matrix.py output whose matrix.* files are packaged unchanged",
+    )
+    ap.add_argument(
+        "--wandb-dir",
+        type=Path,
+        help="write the offline W&B runs here (report directory) and copy the same set into the ZIP",
+    )
     ap.add_argument("--entity", default=wr.DEFAULT_ENTITY)
     ap.add_argument("--project", default=wr.DEFAULT_PROJECT)
     ap.add_argument("--base-url", default=wr.DEFAULT_BASE_URL)

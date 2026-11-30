@@ -263,8 +263,13 @@ def test_trace_compare_pairs_and_reports_first_byte_difference(tmp_path):
     for name, value in (("a", 1.0), ("r", 1.0000001)):
         d = tmp_path / name
         d.mkdir()
-        events = [dict(name="rlk.residual", layer=0, file="0.pt"), dict(name="layer.0.attn.output", layer=0, file="1.pt")]
-        (d / "manifest.json").write_text(json.dumps(events + ([dict(name="only-actor", layer=0, file="0.pt")] if name == "a" else [])))
+        events = [
+            dict(name="rlk.residual", layer=0, file="0.pt"),
+            dict(name="layer.0.attn.output", layer=0, file="1.pt"),
+        ]
+        (d / "manifest.json").write_text(
+            json.dumps(events + ([dict(name="only-actor", layer=0, file="0.pt")] if name == "a" else []))
+        )
         torch.save(torch.ones(2, 3), d / "0.pt")
         second = torch.ones(2, 3)
         second[1, 2] = value
@@ -295,7 +300,17 @@ def verif(compared, mismatch=0, mean_abs=0.0, max_abs=0.0, status=None):
     )
 
 
-def build_group(run, group, dataset="dapo", *, steps=3, fixed_mismatch=0, drop_audit_exec=False, offload_extra=7.0, bad_loss=False):
+def build_group(
+    run,
+    group,
+    dataset="dapo",
+    *,
+    steps=3,
+    fixed_mismatch=0,
+    drop_audit_exec=False,
+    offload_extra=7.0,
+    bad_loss=False,
+):
     """Step n: 2 samples (2+4 tokens), generation 2n s, per-rank timings differ so max-over-ranks matters."""
     base = run / group / dataset
     receipts = []
@@ -312,14 +327,22 @@ def build_group(run, group, dataset="dapo", *, steps=3, fixed_mismatch=0, drop_a
         for rank, scale in ((0, 1.0), (1, 1.5)):  # both ranks hold the same logical batch
             dump(
                 base / f"update-{n}/training-parity-rank-{rank}.json",
-                dict(expected_tokens=6, compared_tokens=6, mismatch_count=0, rows=rows, actor_logprob_seconds=scale * n),
+                dict(
+                    expected_tokens=6,
+                    compared_tokens=6,
+                    mismatch_count=0,
+                    rows=rows,
+                    actor_logprob_seconds=scale * n,
+                ),
             )
             dump(
                 base / f"update-{n}/updated-rank-{rank}.json",
                 dict(actor_train_seconds=(2 + rank) * n, actor_train_and_checkpoint_seconds=(3 + rank) * n),
             )
         dump(base / f"v{n - 1}-generate/execution.json", dict(seconds=2.0 * n + 5.0))  # weight sync = 5
-        dump(base / f"update-{n}/execution.json", dict(seconds=5.5 * n + offload_extra))  # offload = offload_extra
+        dump(
+            base / f"update-{n}/execution.json", dict(seconds=5.5 * n + offload_extra)
+        )  # offload = offload_extra
         dump(base / f"update-{n}/native-loss-rank0-v{n}.json", [])  # first PP stage computes no loss
         calls = [dict(value=0.2, finite=True), dict(value=0.4, finite=not (bad_loss and n == 2))]
         dump(base / f"update-{n}/native-loss-rank1-v{n}.json", calls)
@@ -355,7 +378,14 @@ def make_run(root, name, selected, states=None):
 
 def lock_file(tmp_path):
     path = tmp_path / "runtime.lock.json"
-    dump(path, dict(image_id="sha256:abc", recipe_commit="r1", sources=dict(datasets=dict(dapo=dict(revision="rev123")))))
+    dump(
+        path,
+        dict(
+            image_id="sha256:abc",
+            recipe_commit="r1",
+            sources=dict(datasets=dict(dapo=dict(revision="rev123"))),
+        ),
+    )
     return path
 
 
@@ -370,7 +400,8 @@ def test_aggregate_means_and_cumulative_consistency(tmp_path):
     agg = load("aggregate_matrix")
     run = full_run(tmp_path)
     cells = agg.aggregate([run], tmp_path / "out", lock_file(tmp_path))["cells"]["N1"]
-    value = lambda key: cells[key]["value"]
+    def value(key):
+        return cells[key]["value"]
     assert value("actor_topology") == "2/1/1" and value("rollout_gpus") == 1
     assert value("fixed_consistency") == "PASS" and value("effective_steps") == "3/3"
     # one rank's receipt: 3 updates x (6 parity + 6 fresh + 10 fixed), never rank-multiplied
@@ -388,7 +419,9 @@ def test_aggregate_means_and_cumulative_consistency(tmp_path):
     assert value("e2e_seconds") == pytest.approx(200.0)
     assert value("response_length") == pytest.approx(3.0) and value("reward") == pytest.approx(0.5)
     assert value("target_workload") == "PASS" and value("independent_verifier") == "PASS"
-    assert value("policy_loss") == pytest.approx(0.6) and value("rollout_setup_sync_seconds") == pytest.approx(5.0)
+    assert value("policy_loss") == pytest.approx(0.6) and value(
+        "rollout_setup_sync_seconds"
+    ) == pytest.approx(5.0)
     assert value("offload_restore_seconds") == pytest.approx(7.0)
     for key in ("reference_logprob_seconds", "kl_loss"):
         assert value(key) == "N/A" and cells[key]["reason"]
@@ -410,7 +443,9 @@ def test_missing_evidence_is_na_with_reason_not_zero(tmp_path):
     (run / "N1/dapo/update-2/training-parity-rank-1.json").unlink()
     cells = agg.aggregate([run], tmp_path / "out", lock_file(tmp_path))["cells"]["N1"]
     assert cells["audit_seconds"]["value"] == "N/A" and "execution.json" in cells["audit_seconds"]["reason"]
-    assert cells["compared_tokens"]["value"] == "N/A" and "training-parity" in cells["compared_tokens"]["reason"]
+    assert (
+        cells["compared_tokens"]["value"] == "N/A" and "training-parity" in cells["compared_tokens"]["reason"]
+    )
     assert cells["mismatch_count"]["value"] == "N/A" and cells["actor_logprob_seconds"]["value"] == "N/A"
     assert cells["rollout_seconds"]["value"] == pytest.approx(4.0)  # unaffected rows still measured
 
@@ -533,7 +568,12 @@ def sha_of(path):
 
 
 def correctness_run_dir(tmp_path, *, image="sha256:abc", status="CORRECTNESS_PASS", with_verification=True):
-    run = make_run(tmp_path, "run-c", ["N1"], states=dict(N1=dict(status=status, fixed_weight="PASS", target_load="FAIL")))
+    run = make_run(
+        tmp_path,
+        "run-c",
+        ["N1"],
+        states=dict(N1=dict(status=status, fixed_weight="PASS", target_load="FAIL")),
+    )
     dump(run / "provenance.json", dict(image_id=image, sources={}, trace_audit_pattern=None))
     if with_verification:
         build_group(run, "N1", "copy")
@@ -587,7 +627,13 @@ def dapo_prior(root, complete, *, pending=False, group="N1"):
     receipts = []
     for k in range(1, complete + 1):
         receipts.append(dict(update=k, post_update_fresh_and_fixed_verification="PASS"))
-        for name in (f"v{k - 1}-generate", f"v{k}-post-generate", f"v{k}-actor-audit", f"v{k}-fixed-actor", f"v{k}-fixed-rollout"):
+        for name in (
+            f"v{k - 1}-generate",
+            f"v{k}-post-generate",
+            f"v{k}-actor-audit",
+            f"v{k}-fixed-actor",
+            f"v{k}-fixed-rollout",
+        ):
             dump(base / name / "execution.json", {})
         dump(base / f"checkpoint-v{k}/manifest.json", {})
         (base / f"update-{k}").mkdir(parents=True, exist_ok=True)
@@ -649,7 +695,12 @@ def test_link_prior_steps_makes_relative_symlinks_without_copying(tmp_path):
     new_group = work / "runs-N/new/N1/dapo"
     new_group.mkdir(parents=True)
     links = execute.link_prior_steps(work, new_group, base, 2)
-    assert {link["name"] for link in links} >= {"v0-generate", "update-1", "checkpoint-v2", "v2-fixed-rollout"}
+    assert {link["name"] for link in links} >= {
+        "v0-generate",
+        "update-1",
+        "checkpoint-v2",
+        "v2-fixed-rollout",
+    }
     link = new_group / "update-2"
     assert link.is_symlink() and not os.path.isabs(os.readlink(link))
     assert (new_group / "update-2/policy-v2.pt").read_bytes() == b"p2"
@@ -677,13 +728,29 @@ def test_aggregate_merges_correctness_from_and_target_only_run(tmp_path):
     # Step 1 lives in a prior run and is only symlinked here.
     prior = tmp_path / "run-p"
     build_group(prior, "N1")
-    for name in ("v0-generate", "update-1", "v1-actor-audit", "v1-fixed-actor", "v1-post-generate", "v1-fixed-rollout"):
+    for name in (
+        "v0-generate",
+        "update-1",
+        "v1-actor-audit",
+        "v1-fixed-actor",
+        "v1-post-generate",
+        "v1-fixed-rollout",
+    ):
         shutil.rmtree(trun / "N1/dapo" / name)
         (trun / "N1/dapo" / name).symlink_to(prior / "N1/dapo" / name)
-    ref = agg.aggregate([full_run(tmp_path, "run-ref")], tmp_path / "out-ref", lock_file(tmp_path))["cells"]["N1"]
+    ref = agg.aggregate([full_run(tmp_path, "run-ref")], tmp_path / "out-ref", lock_file(tmp_path))["cells"][
+        "N1"
+    ]
     result = agg.aggregate([trun], tmp_path / "out", lock_file(tmp_path))
     cells = result["cells"]["N1"]
-    for key in ("compared_tokens", "mismatch_count", "rollout_seconds", "e2e_seconds", "target_workload", "effective_steps"):
+    for key in (
+        "compared_tokens",
+        "mismatch_count",
+        "rollout_seconds",
+        "e2e_seconds",
+        "target_workload",
+        "effective_steps",
+    ):
         assert cells[key]["value"] == ref[key]["value"]
     copy = result["copy_cells"]["N1"]
     assert copy["three_update"] == "PASS" and copy["verified_updates"] == 3
@@ -706,7 +773,9 @@ def test_aggregate_refuses_changed_correctness_run(tmp_path):
     agg = load("aggregate_matrix")
     crun = correctness_run_dir(tmp_path)
     cf = dict(run_root=str(crun), summary_sha256="0" * 64, update_verification_sha256="0" * 64)
-    trun = make_run(tmp_path, "run-t", ["N1"], states=dict(N1=dict(status="TARGET_ONLY_PASS", correctness_from=cf)))
+    trun = make_run(
+        tmp_path, "run-t", ["N1"], states=dict(N1=dict(status="TARGET_ONLY_PASS", correctness_from=cf))
+    )
     build_group(trun, "N1")
     with pytest.raises(ValueError, match="changed"):
         agg.aggregate([trun], tmp_path / "out", lock_file(tmp_path))
@@ -737,7 +806,12 @@ def test_build_passages_takes_the_longest_fitting_prefix_and_is_deterministic():
 def lcc_requests(prep, dataset, passages=None):
     passages = passages or prep.build_passages(lcc_fake_rows(), lambda t: len(t) <= 50)
     return prep.lcc_requests(
-        passages, "f" * 64, 1, lambda text: list(range(len(text))), lambda text: [ord(c) for c in text], dataset
+        passages,
+        "f" * 64,
+        1,
+        lambda text: list(range(len(text))),
+        lambda text: [ord(c) for c in text],
+        dataset,
     )
 
 
@@ -746,15 +820,25 @@ def test_lcc_requests_shape_source_and_token_targets():
     files = lcc_requests(prep, "lcc")
     assert sorted(files) == [f"lcc-step{k}.json" for k in (1, 2, 3, 4)]
     first = files["lcc-step1.json"]
-    assert (first["dataset"], first["samples_per_prompt"], first["max_tokens"], first["prompt_cap"]) == ("lcc", 16, 7168, 1024)
+    assert (first["dataset"], first["samples_per_prompt"], first["max_tokens"], first["prompt_cap"]) == (
+        "lcc",
+        16,
+        7168,
+        1024,
+    )
     assert len(first["prompts"]) == 8 and first["purpose"] == "optimizer update 1/3"
     assert files["lcc-step4.json"]["purpose"].startswith("post-v3 audit only")
     p = first["prompts"][0]
     assert p["data_source"] == "rlk/long-context-copy" and p["extra_info"]["eos_token_id"] == 1
-    assert p["extra_info"]["target_ids"] == [ord(c) for c in p["ground_truth"]]  # encode(passage), no special tokens
+    assert p["extra_info"]["target_ids"] == [
+        ord(c) for c in p["ground_truth"]
+    ]  # encode(passage), no special tokens
     assert len(p["prompt_ids"]) <= 1024
     source = first["source"]
-    assert source["parquet_sha256"] == "f" * 64 and "Reward = 1 - token_edit_distance" in source["construction_rule"]
+    assert (
+        source["parquet_sha256"] == "f" * 64
+        and "Reward = 1 - token_edit_distance" in source["construction_rule"]
+    )
     assert [s["passage"] for s in source["passages"]] == list(range(8))
     assert source["passages"][0]["source_rows"] == p["extra_info"]["source_rows"]
     # steps 2/3 take the next 8 passages, step 4 audits the first 8 again (like copy/dapo)
@@ -770,7 +854,9 @@ def test_lccsmoke_is_small_labelled_and_uses_the_same_passages_and_reward():
     assert (s1["samples_per_prompt"], s1["max_tokens"], len(s1["prompts"])) == (4, 2048, 2)
     assert "DIAGNOSTIC" in s1["label"] and "never part of the formal matrix" in s1["label"]
     assert s1["prompts"][0] == formal["lcc-step1.json"]["prompts"][0]
-    assert s1["source"]["dataset_key"] == "lccsmoke" and sorted(smoke) == [f"lccsmoke-step{k}.json" for k in (1, 2, 3, 4)]
+    assert s1["source"]["dataset_key"] == "lccsmoke" and sorted(smoke) == [
+        f"lccsmoke-step{k}.json" for k in (1, 2, 3, 4)
+    ]
 
 
 def test_add_to_lock_extends_without_touching_existing_files(tmp_path):
@@ -782,7 +868,9 @@ def test_add_to_lock_extends_without_touching_existing_files(tmp_path):
     (out / "requests.lock.json").write_text(json.dumps(original))
     files = {**lcc_requests(prep, "lcc"), **lcc_requests(prep, "lccsmoke")}
     lock = prep.add_to_lock(out, files)
-    assert lock["files"]["dapo-step1.json"] == original["files"]["dapo-step1.json"] and lock["scope"] == "orig"
+    assert (
+        lock["files"]["dapo-step1.json"] == original["files"]["dapo-step1.json"] and lock["scope"] == "orig"
+    )
     assert set(lock["files"]) == {"dapo-step1.json", *files}
     assert all(prep.sha(out / name) == digest for name, digest in lock["files"].items())
     with pytest.raises(ValueError, match="never overwritten"):
@@ -844,7 +932,9 @@ def test_aggregate_ignores_lccsmoke_runs(tmp_path):
     assert agg.is_smoke_run(smoke) and not agg.is_smoke_run(full_run(tmp_path, "run-f"))
     assert agg.pick_runs([smoke]) == {}
     formal = full_run(tmp_path, "run-g")
-    assert list(agg.pick_runs([smoke, formal])) == ["N1"]  # smoke never competes for a group (no --prefer needed)
+    assert list(agg.pick_runs([smoke, formal])) == [
+        "N1"
+    ]  # smoke never competes for a group (no --prefer needed)
 
 
 # ---- pool-scoped health receipts (4 free GPUs) ----
@@ -865,7 +955,9 @@ def test_full_receipt_keeps_working_as_before_with_and_without_the_new_field():
     legacy = receipt()  # original receipt: no qualified_physical_gpus
     execute.check_health_receipt(legacy, "img", list(range(8)), pool_profiles("N4", "N5"))
     execute.check_health_receipt(legacy, "img", [4, 5], pool_profiles("N1"))
-    execute.check_health_receipt(receipt(qualified_physical_gpus=list(range(8))), "img", [0, 1], pool_profiles("N1"))
+    execute.check_health_receipt(
+        receipt(qualified_physical_gpus=list(range(8))), "img", [0, 1], pool_profiles("N1")
+    )
     for bad in (receipt(status="FAIL"), receipt(image_id="other"), receipt(communication_world_size=4)):
         with pytest.raises(ValueError, match="does not qualify"):
             execute.check_health_receipt(bad, "img", [0, 1], pool_profiles("N1"))
@@ -884,22 +976,32 @@ def test_pool_receipt_qualifies_only_its_gpus_and_small_groups():
     for group in ("N4", "N5"):  # TP8 rollout / 8-GPU EP4 actor are never admitted on a 4-GPU receipt
         with pytest.raises(ValueError, match="need more GPUs"):
             execute.check_health_receipt(pool, "img", [4, 5, 6, 7], pool_profiles(group))
-    with pytest.raises(ValueError, match="does not qualify"):  # inconsistent receipt: world size must equal the pool
-        execute.check_health_receipt(receipt(qualified_physical_gpus=[4, 5, 6, 7]), "img", [4, 5], pool_profiles("N1"))
+    with pytest.raises(
+        ValueError, match="does not qualify"
+    ):  # inconsistent receipt: world size must equal the pool
+        execute.check_health_receipt(
+            receipt(qualified_physical_gpus=[4, 5, 6, 7]), "img", [4, 5], pool_profiles("N1")
+        )
 
 
 def test_run_refuses_four_gpu_pool_for_n4_and_n5_before_any_phase(tmp_path):
     execute = load_execute()
     for group in ("N4", "N5"):
         with pytest.raises(ValueError, match="physical pool too small"):
-            execute.run(tmp_path, "img", [4, 5, 6, 7], [group], tmp_path / "lock.json", None, tmp_path / "h.json")
+            execute.run(
+                tmp_path, "img", [4, 5, 6, 7], [group], tmp_path / "lock.json", None, tmp_path / "h.json"
+            )
 
 
 def test_qualify_pool_runs_per_card_and_pool_wide_communication(monkeypatch, tmp_path):
     load_execute()
     qualify = load("qualify")
     calls, allocated = [], []
-    monkeypatch.setattr(qualify, "allocation", lambda gpus: allocated.append(list(gpus)) or [dict(physical_gpu=g, pci_bus_id=f"p{g}") for g in gpus])
+    monkeypatch.setattr(
+        qualify,
+        "allocation",
+        lambda gpus: allocated.append(list(gpus)) or [dict(physical_gpu=g, pci_bus_id=f"p{g}") for g in gpus],
+    )
 
     def fake_phase(work, root, image, policy, rows, mode, **kw):
         calls.append((mode, [r["physical_gpu"] for r in (kw.get("active") or rows)], kw.get("label")))
@@ -913,8 +1015,14 @@ def test_qualify_pool_runs_per_card_and_pool_wide_communication(monkeypatch, tmp
     path = qualify.qualify(tmp_path, lock, policy, gpus=[7, 5, 4, 6])
     result = json.loads(path.read_text())
     assert allocated == [[4, 5, 6, 7]] and result["qualified_physical_gpus"] == [4, 5, 6, 7]
-    assert result["status"] == "PASS" and result["communication_world_size"] == 4 and "pool-scoped" in result["scope"]
-    assert calls == [("single", [g], f"single-gpu{g}") for g in (4, 5, 6, 7)] + [("communication", [4, 5, 6, 7], None)]
+    assert (
+        result["status"] == "PASS"
+        and result["communication_world_size"] == 4
+        and "pool-scoped" in result["scope"]
+    )
+    assert calls == [("single", [g], f"single-gpu{g}") for g in (4, 5, 6, 7)] + [
+        ("communication", [4, 5, 6, 7], None)
+    ]
     # the default pool is the full node and behaves exactly as before: one card-0 single check + 8-rank communication
     calls.clear()
     full = json.loads(qualify.qualify(tmp_path, lock, policy).read_text())

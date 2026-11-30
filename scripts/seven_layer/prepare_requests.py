@@ -20,7 +20,12 @@ LCC_RULE = (
 )
 # dataset -> (prompts per update, responses per prompt, max response tokens, label)
 LCC_DATASETS = {
-    "lcc": (8, 16, 7168, "Long-Context Verifiable Sequence GRPO Benchmark (formal matrix target; not math reasoning)"),
+    "lcc": (
+        8,
+        16,
+        7168,
+        "Long-Context Verifiable Sequence GRPO Benchmark (formal matrix target; not math reasoning)",
+    ),
     "lccsmoke": (2, 4, 2048, "DIAGNOSTIC/FEASIBILITY ONLY; never part of the formal matrix"),
 }
 
@@ -100,7 +105,9 @@ def lcc_requests(passages, parquet_sha, eos_token_id, encode_prompt, encode_targ
             samples_per_prompt=count,
             max_tokens=cap,
             prompt_cap=1024,
-            purpose=("post-v3 audit only; no optimizer update" if step == 4 else f"optimizer update {step}/3"),
+            purpose=(
+                "post-v3 audit only; no optimizer update" if step == 4 else f"optimizer update {step}/3"
+            ),
             label=label,
             source=dict(
                 type="long-context copy (deterministic token edit-distance reward)",
@@ -156,7 +163,9 @@ def lcc_files(work, builder, tokenizer, dapo, pinned, math_rows):
     encode_target = lambda text: tokenizer.encode(text, add_special_tokens=False)  # noqa: E731
     files = {}
     for dataset in LCC_DATASETS:
-        files.update(lcc_requests(passages, sha(dapo), tokenizer.eos_token_id, encode_prompt, encode_target, dataset))
+        files.update(
+            lcc_requests(passages, sha(dapo), tokenizer.eos_token_id, encode_prompt, encode_target, dataset)
+        )
     return files
 
 
@@ -210,7 +219,10 @@ def main():
     if args.lcc_only:
         lock = read_lock(out)
         math_rows = [
-            p["source_row"] for name in lock["files"] if name.startswith("dapo-") for p in json.loads((out / name).read_text())["prompts"]
+            p["source_row"]
+            for name in lock["files"]
+            if name.startswith("dapo-")
+            for p in json.loads((out / name).read_text())["prompts"]
         ]
         lock = add_to_lock(out, lcc_files(args.work, builder, tokenizer, dapo, pinned, math_rows))
         print(json.dumps(lock, indent=2))
@@ -275,7 +287,9 @@ def main():
                 else dict(type="functional public exact-copy task", parquet_sha256=sha(args.copy_parquet)),
             )
             (out / f"{dataset}-step{step}.json").write_text(json.dumps(request, indent=2) + "\n")
-    for name, request in lcc_files(args.work, builder, tokenizer, dapo, pinned, [p["source_row"] for p in math_prompts]).items():
+    for name, request in lcc_files(
+        args.work, builder, tokenizer, dapo, pinned, [p["source_row"] for p in math_prompts]
+    ).items():
         (out / name).write_text(json.dumps(request, indent=2) + "\n")
     lock = dict(
         model_sha256=json.loads((model / "checkpoint.lock.json").read_text())["safetensors_sha256"],

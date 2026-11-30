@@ -64,7 +64,8 @@ def payloads(groups):
         cfg = g["config"]
         target = g.get("target", "dapo")
         column = [
-            [label.strip("*"), rd.agg.show(g["cells"][key]), definition] for label, key, definition in rd.agg.rows_for(target)
+            [label.strip("*"), rd.agg.show(g["cells"][key]), definition]
+            for label, key, definition in rd.agg.rows_for(target)
         ]
         summary = {f"matrix/{key}": g["cells"][key]["value"] for _, key, _ in rd.agg.ROWS}
         summary["status"] = cfg["status"]
@@ -94,7 +95,9 @@ def payloads(groups):
             if not rows:
                 continue
             task_summary = dict(task=task, task_name=TASK_NAMES[task], group=name, target_dataset=target)
-            task_summary["missing"] = [f"{task}/step{r['step']}/{f}: {why}" for r in rows for f, why in r["missing"].items()]
+            task_summary["missing"] = [
+                f"{task}/step{r['step']}/{f}: {why}" for r in rows for f, why in r["missing"].items()
+            ]
             runs.append(
                 dict(
                     id=f"{run_id(name)}-{task}", name=f"{name} {TASK_NAMES[task]}", group=name,
@@ -130,7 +133,13 @@ def upload(wandb, runs, summary_table, images, *, footnotes=(), mode, entity, pr
         for item in payload["history"]:
             run.log(item)
         if payload["column"] is not None:
-            run.log({"matrix_column": wandb.Table(columns=["Metric", payload["group"], "Definition"], data=payload["column"])})
+            run.log(
+                {
+                    "matrix_column": wandb.Table(
+                        columns=["Metric", payload["group"], "Definition"], data=payload["column"]
+                    )
+                }
+            )
         for key, value in payload["summary"].items():
             run.summary[key] = value
         run.finish()
@@ -149,10 +158,16 @@ def upload(wandb, runs, summary_table, images, *, footnotes=(), mode, entity, pr
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--runs", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)")
+    ap.add_argument(
+        "--runs", nargs="+", action="extend", required=True, type=Path, help="run roots (runs-N/<id>)"
+    )
     ap.add_argument("--prefer", help="run root (or its name) that wins when a group appears in several runs")
     ap.add_argument("--dir", type=Path, required=True, help="wandb output dir, e.g. $WORK/results-N/wandb")
-    ap.add_argument("--runtime-lock", type=Path, help="runtime lock (supplies recipes_commit when the run provenance lacks it)")
+    ap.add_argument(
+        "--runtime-lock",
+        type=Path,
+        help="runtime lock (supplies recipes_commit when the run provenance lacks it)",
+    )
     ap.add_argument("--mode", choices=["offline", "online", "disabled"], default="offline")
     ap.add_argument("--entity", default=DEFAULT_ENTITY)
     ap.add_argument("--project", default=DEFAULT_PROJECT)

@@ -131,7 +131,14 @@ def qualify(work, runtime_lock, resource_policy, *, q_up_trace=None, indexer_tra
         else:
             cards = {
                 str(row["physical_gpu"]): phase(
-                    work, root, image, policy, rows, "single", active=[row], label=f"single-gpu{row['physical_gpu']}"
+                    work,
+                    root,
+                    image,
+                    policy,
+                    rows,
+                    "single",
+                    active=[row],
+                    label=f"single-gpu{row['physical_gpu']}",
                 )
                 for row in rows
             }
@@ -161,7 +168,12 @@ def main():
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--runtime-lock", type=Path, required=True)
     ap.add_argument("--resource-policy", type=Path, required=True)
-    ap.add_argument("--gpus", nargs="+", type=int, help="qualify only this physical pool (default: all eight); the receipt then covers only these GPUs")
+    ap.add_argument(
+        "--gpus",
+        nargs="+",
+        type=int,
+        help="qualify only this physical pool (default: all eight); the receipt then covers only these GPUs",
+    )
     args = ap.parse_args()
     qualify(args.work, args.runtime_lock, args.resource_policy, gpus=args.gpus)
 
