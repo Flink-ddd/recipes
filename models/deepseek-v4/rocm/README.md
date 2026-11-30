@@ -30,6 +30,12 @@ The archived four-layer `run.py` and configurations are retained for historical 
 
 The Rollout always uses **32 physical GPUs** but varies its logical engine topology. One engine's TP8 ranks stay within a node; PP communication traverses nodes for M4-2/M4-3. Actor and Rollout occupy the same GPU pool **in separate phases**, not simultaneously.
 
+### AMD delivery scope and priorities
+
+**Current AMD delivery: Matrix A only.** **P0** is the verl-aligned **M4-1** 32-GPU baseline, including full-model DAPO training, three effective GRPO updates, independent raw-FP32 Zero Mismatch, complete policy-version/readback audits and measured performance. **P1** is M4-2 and M4-3 Pipeline extension after M4-1 has been qualified; neither is a prerequisite for accepting the initial M4-1 milestone.
+
+**Matrix B (C1–C5) is optional Phase 2 and explicitly out of scope for the current AMD delivery.** AMD does **not** need to implement its EP4/TP4 variants, run C1–C5 or supply Matrix B evidence for Matrix A / M4-1 acceptance. Leaving Matrix B as `NOT_RUN` must not block the current milestone. This scope separation does **not** relax any correctness, effective-update or performance requirements for a Matrix A configuration that is actually submitted as `PASS`.
+
 ### Four nodes × 8 GPUs — primary M4-1 through M4-3
 
 | Group | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout engines | Rollout GPUs | Main measurement |
@@ -56,7 +62,7 @@ First complete independent **raw-FP32 Zero Mismatch**, actual stage and model re
 
 When comparing the functional verl baseline, match checkpoint, precision, dataset, seed, batch and answer-length limits. Verl's QAT/FP8 proximity metric **does not** satisfy our independent bitwise gate. Never compare unlike GPU architectures as a same-hardware speedup.
 
-### Matrix B — TP/EP numerical consistency sweep (proposed)
+### Matrix B — TP/EP numerical consistency sweep (optional Phase 2; not required for current AMD delivery)
 
 The M4-1～M4-3 table above is **Matrix A: performance and scalability**. It keeps Actor TP1/PP4/EP8 and Rollout TP8 fixed, changing Rollout Pipeline depth and engine count. To assess flexible parallelism independently, **Matrix B** varies exactly one principal TP/EP dimension at a time while using the same full 43-layer checkpoint and fixed reference response tokens.
 
