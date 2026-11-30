@@ -32,6 +32,11 @@ Because training and inference phases share the same physical GPU pool, **peak**
 
 Original full 43 layers: Actor PP2 `[22,21]`, Actor PP4 `[11,11,11,10]`, Rollout PP1 `[43]`, Rollout PP4 `[11,11,11,10]`; no duplicated layers; the first stage contains the first three hash-routed layers. These are **candidate partitions** and may need capacity/performance adjustment after actual full-model GPU profiling.
 
+
+**Recommended AMD execution order for the full 43-layer model:** start with **M4-3** (Actor PP4, one stage per node; Rollout intra-node TP8 and inter-node PP4), because its 11/11/11/10 Actor partition is closer to the upstream full-model pipeline and has a smaller per-stage memory footprint than Actor PP2. If M4-3 passes, run **M4-2** to isolate Actor PP2 vs PP4 stage remapping while keeping Rollout TP8/PP4 unchanged. Use **M4-1** last as an optional cross-node TP8 communication diagnostic; it is not the preferred full-model throughput configuration. All three remain **unvalidated candidates**. Do not substitute a smaller model or change their accepted workloads to work around memory limits.
+
+**Architectural distinction:** upstream verl's published full-model layout uses Actor TP1/PP4/EP8 on 32 ranks, while our current experimental Actor TP1/PP4/EP1/DP1 uses **4 ranks** during the Actor phase and has no EP sharding. It does not inherit upstream's memory budget or performance. In the **Rollout** phase, TP8/PP4 uses all 32 GPUs, with four TP8 groups partitioning model layers; those groups are **pipeline stages of one model**, not four data-parallel replicas. Actual GPU placement, weight redistribution and stage readback must be implemented before the plan can run.
+
 ### Two nodes × 8 GPUs (M2: staged communication qualification)
 
 | Group | Actor TP/PP | Actor GPUs | Rollout TP/PP | Rollout GPUs | Focus |
