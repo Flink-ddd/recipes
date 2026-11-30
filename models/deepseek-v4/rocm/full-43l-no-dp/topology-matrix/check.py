@@ -4,6 +4,7 @@
 
 Validates desired geometry, not framework support or real GPU/FP32 acceptance.
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -41,7 +42,10 @@ def validate(c, *, require_site=False):
         raise ValueError("expected selected 2/4 nodes, eight physical GPUs per node")
     if c["model"].get("original_layers") != 43 or c["model"].get("mtp") is not False:
         raise ValueError("full original 43-layer checkpoint, MTP disabled, required")
-    if c["dataset"].get("name") != "DAPO-Math-17k" or c["dataset"].get("reward") != "ORIGINAL_NATIVE_MATH_REWARD":
+    if (
+        c["dataset"].get("name") != "DAPO-Math-17k"
+        or c["dataset"].get("reward") != "ORIGINAL_NATIVE_MATH_REWARD"
+    ):
         raise ValueError("real native DAPO mathematics and reward are required")
     a, r = c["actor"], c["rollout"]
     for key, val in dict(tp=1, pp=actor_pp, ep=1, etp=1, cp=1, dense_dp=1, expert_dp=1).items():
@@ -52,7 +56,12 @@ def validate(c, *, require_site=False):
             raise ValueError(f"rollout {key} must be {val}; no DP/TP/EP fallback")
     for role, conf, expected_layers in (("actor", a, actor_pp), ("rollout", r, rollout_pp)):
         split = conf.get("layer_split")
-        if not isinstance(split, list) or len(split) != expected_layers or any(type(v) is not int or v <= 0 for v in split) or sum(split) != 43:
+        if (
+            not isinstance(split, list)
+            or len(split) != expected_layers
+            or any(type(v) is not int or v <= 0 for v in split)
+            or sum(split) != 43
+        ):
             raise ValueError(f"{role} split must cover 43 layers exactly once")
         if split[0] < 3:
             raise ValueError(f"{role} stage 0 must include all three hash-routed layers")
@@ -63,36 +72,57 @@ def validate(c, *, require_site=False):
     phases = []
     for role, config, expected in (("actor", a, actor_gpus), ("rollout", r, rollout_gpus)):
         p = config.get("physical_assignments")
-        if not isinstance(p, list) or len(p) != nnodes or [entry.get("node") for entry in p] != list(range(nnodes)):
+        if (
+            not isinstance(p, list)
+            or len(p) != nnodes
+            or [entry.get("node") for entry in p] != list(range(nnodes))
+        ):
             raise ValueError(f"{role}: node ordering or cardinality differs")
         actual = []
         for entry in p:
             ids = entry.get("gpus")
-            if not isinstance(ids, list) or any(type(g) is not int or g not in range(8) for g in ids) or len(ids) != len(set(ids)):
+            if (
+                not isinstance(ids, list)
+                or any(type(g) is not int or g not in range(8) for g in ids)
+                or len(ids) != len(set(ids))
+            ):
                 raise ValueError(f"{role}: GPU ordinals must be unique local values 0..7")
             actual.append(len(ids))
         if tuple(actual) != expected:
             raise ValueError(f"{role}: physical GPU allocation {actual} differs from proposed {expected}")
         phases.append(sum(actual))
     strategy = c.get("strategy", {})
-    if strategy.get("actor_rollout_phase_reuse") is not True or strategy.get("one_rollout_instance") is not True:
+    if (
+        strategy.get("actor_rollout_phase_reuse") is not True
+        or strategy.get("one_rollout_instance") is not True
+    ):
         raise ValueError("requires serialized actor/rollout physical GPU reuse, one rollout model")
     if c["grpo"].get("effective_updates") != 3 or c["grpo"].get("kl_loss") is not False:
         raise ValueError("three effective updates, KL disabled in strict bootstrap path")
     if require_site:
         s = c["site"]
-        if any(str(v).startswith("REPLACE") for v in s["node_ips"]+[s["network_interface"], s["shared_work_dir"]]):
+        if any(
+            str(v).startswith("REPLACE")
+            for v in s["node_ips"] + [s["network_interface"], s["shared_work_dir"]]
+        ):
             raise ValueError("complete actual site IPs/network/workdir before GPU deployment")
         if s["rdma"] == "VERIFY_WITH_CLUSTER_ADMIN":
             raise ValueError("RDMA requires an explicit site decision")
     return {
-        "candidate": name, "topology_cpu_check": "PASS", "gpu_bitwise_validation": "NOT_RUN",
+        "candidate": name,
+        "topology_cpu_check": "PASS",
+        "gpu_bitwise_validation": "NOT_RUN",
         "actual_gpu_execution_allowed": False,
-        "allocated_nodes": nnodes, "available_physical_gpus": 8 * nnodes,
-        "actor_phase_active_gpus": phases[0], "rollout_phase_active_gpus": phases[1],
+        "allocated_nodes": nnodes,
+        "available_physical_gpus": 8 * nnodes,
+        "actor_phase_active_gpus": phases[0],
+        "rollout_phase_active_gpus": phases[1],
         "peak_active_gpus": max(phases),
-        "actor_pp": actor_pp, "rollout_pp": rollout_pp, "rollout_tp": 8,
-        "dense_dp": 1, "rollout_dp": 1,
+        "actor_pp": actor_pp,
+        "rollout_pp": rollout_pp,
+        "rollout_tp": 8,
+        "dense_dp": 1,
+        "rollout_dp": 1,
         "blocking_requirements": KNOWN_BLOCKERS,
     }
 
