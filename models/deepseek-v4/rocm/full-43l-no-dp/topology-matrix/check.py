@@ -6,6 +6,7 @@ Validates desired geometry, not framework support or real GPU/FP32 acceptance.
 """
 
 import argparse
+import ipaddress
 import json
 from pathlib import Path
 
@@ -13,9 +14,6 @@ EXPECTED = {
     "M2-1": (2, 2, 1, (1, 1), (4, 4)),
     "M2-2": (2, 2, 2, (1, 1), (8, 8)),
     "M2-3": (2, 4, 2, (2, 2), (8, 8)),
-    "M4-1": (4, 2, 1, (1, 1, 0, 0), (2, 2, 2, 2)),
-    "M4-2": (4, 2, 4, (1, 1, 0, 0), (8, 8, 8, 8)),
-    "M4-3": (4, 4, 4, (1, 1, 1, 1), (8, 8, 8, 8)),
 }
 
 KNOWN_BLOCKERS = [
@@ -28,7 +26,153 @@ KNOWN_BLOCKERS = [
 ]
 
 
+
+# Full-model, 32-GPU EP8 Actor matrix. The M2-1..M2-3 diagnostic geometry
+# remains on its original schema; neither set is a runnable GPU launcher.
+M4_LAYOUTS = {
+    "M4-1": (1, 4, [43]),
+    "M4-2": (2, 2, [22, 21]),
+    "M4-3": (4, 1, [11, 11, 11, 10]),
+}
+M4_BLOCKERS = [
+    "Actor TP1/PP4/EP8 on 32 GPUs must be adapted and memory-qualified on actual MI300X.",
+    "Full-model strict Actor/Rollout calculations and original expert routing remain GPU-unverified.",
+    "Multiple rollout engines or combined TP8/PP2/PP4 need real distributed execution and readback.",
+    "All rollout engines must independently match actor raw-FP32 logprobs at each weight version.",
+    "RCCL, staged weight synchronization, optimizer continuity and throughput remain unqualified.",
+    "CPU preflight is never proof of full-model math training, bitwise equality or performance.",
+]
+
+
+def validate_m4(c, *, require_site=False):
+    name = c.get("name")
+    if name not in M4_LAYOUTS:
+        raise ValueError("expected M4-1, M4-2 or M4-3")
+    rollout_pp, instances, expected_split = M4_LAYOUTS[name]
+    if c.get("schema_version") != 2 or c.get("family") != "dsv4-full-43l-rocm-actor-ep8-v2":
+        raise ValueError("M4 32-GPU EP8 configurations must use schema v2")
+    if c.get("scope") != "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED":
+        raise ValueError("M4 scope must remain unvalidated until GPU acceptance")
+
+    hardware = c["hardware"]
+    if hardware.get("nodes") != 4 or hardware.get("gpus_per_node") != 8:
+        raise ValueError("M4 needs four physical eight-GPU nodes")
+    model = c["model"]
+    dataset = c["dataset"]
+    if model.get("original_layers") != 43 or model.get("mtp") is not False:
+        raise ValueError("require the complete original 43-layer model without MTP")
+    if dataset.get("name") != "DAPO-Math-17k" or dataset.get("reward") != "ORIGINAL_NATIVE_MATH_REWARD":
+        raise ValueError("require original mathematics prompts and reward")
+
+    actor, rollout = c["actor"], c["rollout"]
+    actor_fields = dict(tp=1, pp=4, ep=8, etp=1, cp=1, dense_dp=8, expert_dp=1)
+    rollout_fields = dict(tp=8, pp=rollout_pp, ep=1, cp=1, dp=1, instances=instances)
+    for role, config, fields in (("actor", actor, actor_fields), ("rollout", rollout, rollout_fields)):
+        for key, value in fields.items():
+            if type(config.get(key)) is not int or config[key] != value:
+                raise ValueError(f"{name}: {role}.{key} must equal {value}")
+        split = config.get("layer_split")
+        correct = [11, 11, 11, 10] if role == "actor" else expected_split
+        if split != correct or sum(split) != 43 or split[0] < 3:
+            raise ValueError(f"{name}: {role} must own every original layer exactly once")
+        placement = config.get("physical_assignments")
+        if not isinstance(placement, list) or len(placement) != 4:
+            raise ValueError(f"{name}: {role} needs one placement per node")
+        for node, entry in enumerate(placement):
+            if entry.get("node") != node or entry.get("gpus") != list(range(8)):
+                raise ValueError(f"{name}: {role} must occupy eight unique GPUs on node {node}")
+
+    if actor["tp"] * actor["pp"] * actor["dense_dp"] != 32:
+        raise ValueError("Actor's full physical rank allocation must equal 32")
+    if rollout["instances"] * rollout["tp"] * rollout["pp"] != 32:
+        raise ValueError("Rollout logical engine rank allocations must total 32")
+    strategy = c["strategy"]
+    expected_single = instances == 1
+    if (
+        strategy.get("actor_rollout_phase_reuse") is not True
+        or strategy.get("requires_disjoint_residency") is not False
+        or strategy.get("one_rollout_instance") is not expected_single
+        or strategy.get("rollout_model_count") != instances
+        or strategy.get("requires_full_rank_readback") is not True
+        or strategy.get("performance_comparison_requires_matched_load") is not True
+    ):
+        raise ValueError("M4 engine count, phase reuse or strict readback contract differs")
+
+    grpo = c["grpo"]
+    if (
+        grpo.get("train_batch_prompts") != 8
+        or grpo.get("responses_per_prompt") != 16
+        or grpo.get("prompt_cap") != 1024
+        or grpo.get("response_cap") != 7168
+        or grpo.get("effective_updates") != 3
+        or grpo.get("kl_loss") is not False
+    ):
+        raise ValueError("M4 formal math workloads must be matched across all three profiles")
+    bench = c.get("benchmark", {})
+    if (
+        bench.get("status") != "NOT_RUN"
+        or bench.get("warmup_steps") != 5
+        or bench.get("measured_steps") != 20
+        or bench.get("match_model_dataset_precision_seed_batch") is not True
+    ):
+        raise ValueError("Performance measurements require five warmups and twenty measured steps")
+
+    if require_site:
+        arch = hardware.get("architecture")
+        if arch not in ("gfx942", "gfx950"):
+            raise ValueError("set actual gfx942/gfx950 GPU architecture")
+        model_name = str(hardware.get("model", ""))
+        if not model_name or "OR_" in model_name or "VERIFY_" in model_name:
+            raise ValueError("set actual GPU model")
+        for section, field in ((model, "checkpoint_dir"), (dataset, "train_path"), (dataset, "val_path")):
+            value = str(section.get(field, ""))
+            if not value.startswith("/") or "CONFIGURE_" in value:
+                raise ValueError(f"set real absolute {field}")
+        site = c["site"]
+        ips = site.get("node_ips", [])
+        if len(ips) != 4 or len(set(ips)) != 4:
+            raise ValueError("set four distinct node IPs")
+        for raw in ips:
+            try:
+                ip = ipaddress.ip_address(raw)
+            except ValueError as exc:
+                raise ValueError("invalid site node IP") from exc
+            if not ip.is_private or ip.is_loopback or ip.is_link_local:
+                raise ValueError("set approved private node IP")
+        if (
+            str(site.get("network_interface", "")).startswith("REPLACE")
+            or str(site.get("shared_work_dir", "")).startswith("REPLACE")
+            or not str(site.get("shared_work_dir", "")).startswith("/")
+            or type(site.get("rdma")) is not bool
+        ):
+            raise ValueError("complete actual site network, shared mount and RDMA decision")
+
+    return {
+        "candidate": name,
+        "topology_cpu_check": "PASS",
+        "gpu_bitwise_validation": "NOT_RUN",
+        "actual_gpu_execution_allowed": False,
+        "allocated_nodes": 4,
+        "available_physical_gpus": 32,
+        "actor_phase_active_gpus": 32,
+        "rollout_phase_active_gpus": 32,
+        "peak_active_gpus": 32,
+        "actor_tp": 1,
+        "actor_pp": 4,
+        "actor_ep": 8,
+        "actor_dense_replication_factor": 8,
+        "rollout_tp": 8,
+        "rollout_pp": rollout_pp,
+        "rollout_engines": instances,
+        "rollout_stage_split": expected_split,
+        "performance": {"status": "NOT_RUN", "warmup_steps": 5, "measured_steps": 20},
+        "blocking_requirements": M4_BLOCKERS,
+    }
+
+
 def validate(c, *, require_site=False):
+    if c.get("name") in M4_LAYOUTS:
+        return validate_m4(c, require_site=require_site)
     if c.get("schema_version") != 1 or c.get("family") != "dsv4-full-43l-no-dp-TP8-PP":
         raise ValueError("expected full-43l-no-dp TP8/PP candidate schema v1")
     name = c.get("name")
