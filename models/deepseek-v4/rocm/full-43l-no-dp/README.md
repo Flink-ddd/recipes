@@ -32,7 +32,7 @@ Use original **DeepSeek-V4-Flash 43 layers** and original **DAPO-Math-17k mathem
 4. **Steady-state performance:** After correctness, run five warmup steps and twenty measured steps separately, recording useful logical tokens/s, per-engine and total Rollout throughput, Actor Logprob/Train seconds, E2E seconds/step, peak HBM, weight sync/reload/audit, inter-node RCCL time and communication volume.
 5. **Baseline comparison:** Run the actual upstream verl script with matched model/precision/load on the same hardware (where supported) and report relative performance with explicit non-equivalent configurations; never call differing MI300X/MI355X values a same-hardware speedup.
 
-[Performance and report contract](AMD-RUNBOOK.md#7-acceptance-sequence) requires `matrix.csv`, `matrix.json`, raw receipts, source/data/image checksums, timing diagrams, W&B Offline ZIP and a terminal status per group. No speedup, throughput or numerical success should be filled in until measured.
+[Performance and report contract](PERFORMANCE.md) requires `matrix.csv`, `matrix.json`, raw receipts, source/data/image checksums, timing diagrams, W&B Offline ZIP and a terminal status per group. No speedup, throughput or numerical success should be filled in until measured.
 
 ## Two-node and special topology diagnostics
 
