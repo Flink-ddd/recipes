@@ -26,7 +26,6 @@ KNOWN_BLOCKERS = [
 ]
 
 
-
 # Full-model, 32-GPU EP8 Actor matrix. The M2-1..M2-3 diagnostic geometry
 # remains on its original schema; neither set is a runnable GPU launcher.
 M4_LAYOUTS = {
