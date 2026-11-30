@@ -6,6 +6,14 @@ RL-Align / RL-Kernel + verl + Megatron-LM Actor + vLLM Rollout.
 
 **Status:** 43L four-node topologies are candidates; full-model multi-stage synchronization and GPU acceptance are still pending. Do not claim production readiness from CPU preflight alone.
 
+## AMD quick start and handoff
+
+- **Start here:** [AMD four-node runbook](full-43l-no-dp/AMD-RUNBOOK.md) — prerequisites, input data, initial commands, rollout/actor configuration, implementation blockers, real GPU acceptance and deliverables.
+- **CPU-only entry point:** [amd_preflight.sh](full-43l-no-dp/amd_preflight.sh) — inspect a selected M2/M4 candidate and produce a Docker build plan. It does **not** launch multi-node training.
+- **Upstream reference:** [verl ROCm four-node GRPO launcher](https://github.com/verl-project/verl/blob/main/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh). Its Actor TP1/PP4/EP8 uses 32 GPU ranks; its four node-local TP8 rollout engines differ from our single TP8/PP4 candidate.
+- **Acceptance:** use full original 43-layer model and DAPO mathematics; three effective GRPO updates, independent raw-FP32 Zero Mismatch at v0–v3, full stage readback and fresh/fixed audits. CPU and Docker results are not GPU acceptance.
+
+
 ## Experimental families
 
 | Experiment | Model | Nodes / GPUs | TP / PP / EP layout | GPU acceptance | Entry point |
@@ -98,26 +106,30 @@ The original seven-layer model has insufficient language and mathematical abilit
 
 See [43L source lock](full-43l-no-dp/sources.lock.json). The base image originated from **four-layer testing**, but the derived runtime pins the 43-layer-capable RL-Kernel/verl code. It does not contain a pre-validated 43-layer checkpoint. AMD must supply the complete original multi-shard checkpoint and verified original DAPO Parquet, build a derived GPU-architecture-specific image, and save exact SHA256, ROCm/driver, .so and GPU provenance.
 
-## AMD first steps — CPU topology and Docker preparation
+## AMD first steps — CPU planning and Docker preparation
 
-Run the following from the head node using `recipes:main`. Fill actual IPs, network and mount paths, then use the **new candidate matrix checker**, not the legacy 4L root executor:
+Run this from a clean `recipes:main` checkout on the AMD head node. This is an **inspection-only** starting point: the four-node runtime still needs the framework adaptations described above.
 
 ```bash
 git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
+git rev-parse HEAD                      # record exact recipe revision
 export WORK=/shared/dsv4-43l
+export PROFILE=M4-3
+export GPU_ARCH=gfx942                  # MI300X
 mkdir -p "$WORK"
 cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-3.json "$WORK/m4-3.json"
-# Edit WORK/m4-3.json node IPs, network, path values and real ROCm GPU architecture.
-python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-2.json"
-# Check site values only after replacing placeholders:
-python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-2.json" --check-site
-# Build a source-pinned dependency runtime for MI300X (gfx942); NOT yet GPU acceptance:
-python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx942 --dry-run
-python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx942 --export
+
+# Candidate geometry and Docker build command only:
+bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh
+
+# After editing the site/model/data placeholders in $WORK/m4-3.json:
+bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh --check-site
 ```
 
-Use gfx942 only when the actual cluster architecture is gfx942. Confirm source, Docker and .so hashes on all hosts. All configs carry `CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED`; the checker must **never launch GRPO** or claim a GPU pass. See the [full handoff](full-43l-no-dp/README.md) for the framework modifications and complete asset preparation needed before execution.
+The preflight emits `m4-3-cpu-contract.json` and `m4-3-docker-plan.json` under `WORK`. Actual image building is a separate, explicit step using [build_image.py](full-43l-no-dp/build_image.py). The original dependency image is **not** a prevalidated 43-layer runtime. AMD must verify the hardware, full checkpoint, original data, compiled libraries and source/image hashes before attempting real training.
+
+The complete sequence, external verl comparison, MI300X memory feasibility gate, failure triage and handoff format are in the [AMD runbook](full-43l-no-dp/AMD-RUNBOOK.md). All current M2/M4 JSON profiles retain `CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED` and cannot be run directly through the old root `run.py`.
 
 ## Full-model GPU acceptance and report contract
 
