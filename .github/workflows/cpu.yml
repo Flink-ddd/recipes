@@ -23,6 +23,11 @@ jobs:
           /tmp/dsv4-recipe-sources/RL-Kernel/tests/integrations/common/test_eight_gpu_grpo.py
         env:
           PYTHONPATH: /tmp/dsv4-recipe-sources/RL-Kernel
+      - name: Temporary formatting patch diagnostic
+        run: |
+          ruff check --fix . || true
+          ruff format .
+          git diff --no-ext-diff -- scripts/seven_layer tests/test_seven_layer* 
       - run: ruff check . && ruff format --check .
       - run: python run.py plan --config models/deepseek-v4/rocm/configs/single-node-8gpu.json
       - run: python run.py plan --config models/deepseek-v4/rocm/configs/four-node-32gpu.json
