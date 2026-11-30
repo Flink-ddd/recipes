@@ -123,19 +123,19 @@ git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
 git rev-parse HEAD                      # record exact recipe revision
 export WORK=/shared/dsv4-43l
-export PROFILE=M4-3
+export PROFILE=M4-1
 export GPU_ARCH=gfx942                  # MI300X
 mkdir -p "$WORK"
-cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-3.json "$WORK/m4-3.json"
+cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-1.json "$WORK/m4-1.json"
 
 # Candidate geometry and Docker build command only:
 bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh
 
-# After editing the site/model/data placeholders in $WORK/m4-3.json:
+# After editing the site/model/data placeholders in $WORK/m4-1.json:
 bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh --check-site
 ```
 
-The preflight emits `m4-3-cpu-contract.json` and `m4-3-docker-plan.json` under `WORK`. Actual image building is a separate, explicit step using [build_image.py](full-43l-no-dp/build_image.py). The original dependency image is **not** a prevalidated 43-layer runtime. AMD must verify the hardware, full checkpoint, original data, compiled libraries and source/image hashes before attempting real training.
+The preflight emits `m4-1-cpu-contract.json` and `m4-1-docker-plan.json` under `WORK`. Actual image building is a separate, explicit step using [build_image.py](full-43l-no-dp/build_image.py). The original dependency image is **not** a prevalidated 43-layer runtime. AMD must verify the hardware, full checkpoint, original data, compiled libraries and source/image hashes before attempting real training.
 
 The complete sequence, external verl comparison, MI300X memory feasibility gate, failure triage and handoff format are in the [AMD runbook](full-43l-no-dp/AMD-RUNBOOK.md). All current M2/M4 JSON profiles retain `CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED` and cannot be run directly through the old root `run.py`.
 
