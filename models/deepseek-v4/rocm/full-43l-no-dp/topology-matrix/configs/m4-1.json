@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "family": "dsv4-full-43l-no-dp-TP8-PP",
+  "schema_version": 2,
+  "family": "dsv4-full-43l-rocm-actor-ep8-v2",
   "name": "M4-1",
   "scope": "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED",
   "hardware": {
@@ -26,41 +26,77 @@
   "strategy": {
     "actor_rollout_phase_reuse": true,
     "requires_disjoint_residency": false,
-    "one_rollout_instance": true,
-    "requires_full_rank_readback": true
+    "one_rollout_instance": false,
+    "requires_full_rank_readback": true,
+    "rollout_model_count": 4,
+    "performance_comparison_requires_matched_load": true
   },
   "actor": {
     "tp": 1,
-    "pp": 2,
-    "ep": 1,
+    "pp": 4,
+    "ep": 8,
     "etp": 1,
     "cp": 1,
-    "dense_dp": 1,
+    "dense_dp": 8,
     "expert_dp": 1,
     "layer_split": [
-      22,
-      21
+      11,
+      11,
+      11,
+      10
     ],
     "physical_assignments": [
       {
         "node": 0,
         "gpus": [
-          0
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ]
       },
       {
         "node": 1,
         "gpus": [
-          0
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ]
       },
       {
         "node": 2,
-        "gpus": []
+        "gpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
       },
       {
         "node": 3,
-        "gpus": []
+        "gpus": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
       }
     ]
   },
@@ -78,31 +114,56 @@
         "node": 0,
         "gpus": [
           0,
-          1
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ]
       },
       {
         "node": 1,
         "gpus": [
           0,
-          1
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ]
       },
       {
         "node": 2,
         "gpus": [
           0,
-          1
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ]
       },
       {
         "node": 3,
         "gpus": [
           0,
-          1
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
         ]
       }
-    ]
+    ],
+    "instances": 4
   },
   "grpo": {
     "train_batch_prompts": 8,
@@ -124,16 +185,36 @@
     "shared_work_dir": "REPLACE_SHARED_WORK_DIR",
     "rdma": "VERIFY_WITH_CLUSTER_ADMIN"
   },
-  "notes": "TP8 ranks 2+2+2+2 across four physical nodes, same one pipeline stage; cross-node TP collective stress.",
+  "notes": "Four independent node-local TP8 rollout engines; upstream topology-aligned throughput reference. Actor is TP1/PP4/EP8 on all 32 GPUs, with standard Megatron dense-rank replication; no MI300X full-model execution or bitwise acceptance claimed.",
   "gates": [
     "FULL_43L_MODEL_ASSETS_HASHED",
     "REAL_NODE_GPU_ALLOCATION_VERIFIED",
-    "RLK_TP8_PP_COMBINATION_ADAPTED",
-    "VERL_PP_STAGE_SYNCHRONIZATION_GENERALIZED",
+    "ACTOR_EP8_FULL_MODEL_MEMORY_FEASIBILITY_VERIFIED",
+    "STRICT_ACTOR_EP8_TRAINING_ADAPTED",
+    "STRICT_ROLLOUT_ENGINE_TOPOLOGY_ADAPTED",
+    "ALL_ROLLOUT_INSTANCES_POLICY_VERSION_AND_LOGPROBS_VERIFIED",
     "CROSS_NODE_RCCL_NUMERICAL_CONTRACT_VERIFIED",
     "THREE_EFFECTIVE_DAPO_GRPO_UPDATES",
     "BITWISE_RAW_FP32_ZERO_MISMATCH",
     "POST_UPDATE_FRESH_FIXED_AUDIT_PASS",
+    "PERFORMANCE_WARMUP_AND_STEADY_STATE_MEASURED",
     "OFFLINE_WANDB_ZIP"
-  ]
+  ],
+  "benchmark": {
+    "status": "NOT_RUN",
+    "warmup_steps": 5,
+    "measured_steps": 20,
+    "match_model_dataset_precision_seed_batch": true,
+    "metrics": [
+      "total_output_tokens_per_second",
+      "rollout_decode_tokens_per_second",
+      "actor_train_seconds_per_step",
+      "actor_logprob_seconds_per_step",
+      "weight_sync_seconds_per_step",
+      "rollout_seconds_per_step",
+      "end_to_end_seconds_per_step",
+      "peak_gpu_hbm_gib",
+      "inter_node_communication_seconds_per_step"
+    ]
+  }
 }

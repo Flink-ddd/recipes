@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "family": "dsv4-full-43l-no-dp-TP8-PP",
+  "name": "DIAG-TP8-XNODE-4",
+  "scope": "ARCHIVED_DIAGNOSTIC_NOT_EXECUTABLE",
+  "hardware": {
+    "nodes": 4,
+    "gpus_per_node": 8,
+    "architecture": "VERIFY_GFX942_OR_GFX950",
+    "model": "MI300X_OR_MI355X_AS_ALLOCATED"
+  },
+  "model": {
+    "name": "DeepSeek-V4-Flash",
+    "original_layers": 43,
+    "checkpoint_revision": "60d8d70770c6776ff598c94bb586a859a38244f1",
+    "checkpoint_dir": "CONFIGURE_FULL_ORIGINAL_MODEL_PATH",
+    "mtp": false
+  },
+  "dataset": {
+    "name": "DAPO-Math-17k",
+    "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674",
+    "train_path": "CONFIGURE_NATIVE_DAPO_PARQUET",
+    "val_path": "CONFIGURE_NATIVE_VALIDATION_PARQUET",
+    "reward": "ORIGINAL_NATIVE_MATH_REWARD"
+  },
+  "strategy": {
+    "actor_rollout_phase_reuse": true,
+    "requires_disjoint_residency": false,
+    "one_rollout_instance": true,
+    "requires_full_rank_readback": true
+  },
+  "actor": {
+    "tp": 1,
+    "pp": 2,
+    "ep": 1,
+    "etp": 1,
+    "cp": 1,
+    "dense_dp": 1,
+    "expert_dp": 1,
+    "layer_split": [
+      22,
+      21
+    ],
+    "physical_assignments": [
+      {
+        "node": 0,
+        "gpus": [
+          0
+        ]
+      },
+      {
+        "node": 1,
+        "gpus": [
+          0
+        ]
+      },
+      {
+        "node": 2,
+        "gpus": []
+      },
+      {
+        "node": 3,
+        "gpus": []
+      }
+    ]
+  },
+  "rollout": {
+    "tp": 8,
+    "pp": 1,
+    "ep": 1,
+    "cp": 1,
+    "dp": 1,
+    "layer_split": [
+      43
+    ],
+    "physical_assignments": [
+      {
+        "node": 0,
+        "gpus": [
+          0,
+          1
+        ]
+      },
+      {
+        "node": 1,
+        "gpus": [
+          0,
+          1
+        ]
+      },
+      {
+        "node": 2,
+        "gpus": [
+          0,
+          1
+        ]
+      },
+      {
+        "node": 3,
+        "gpus": [
+          0,
+          1
+        ]
+      }
+    ]
+  },
+  "grpo": {
+    "train_batch_prompts": 8,
+    "responses_per_prompt": 16,
+    "prompt_cap": 1024,
+    "response_cap": 7168,
+    "effective_updates": 3,
+    "seed": 1234,
+    "kl_loss": false
+  },
+  "site": {
+    "node_ips": [
+      "REPLACE_NODE0_IP",
+      "REPLACE_NODE1_IP",
+      "REPLACE_NODE2_IP",
+      "REPLACE_NODE3_IP"
+    ],
+    "network_interface": "REPLACE_RCCL_INTERFACE",
+    "shared_work_dir": "REPLACE_SHARED_WORK_DIR",
+    "rdma": "VERIFY_WITH_CLUSTER_ADMIN"
+  },
+  "notes": "Archived original four-node cross-host TP8 numerical diagnostic (2 ranks/node); not one of the three new 32-GPU performance candidates and not a new GPU-qualified result.",
+  "gates": [
+    "EXPLICIT_DIAGNOSTIC_APPROVAL_REQUIRED",
+    "ACTUAL_RANK_PLACEMENT_VERIFIED",
+    "NO_GPU_ACCEPTANCE_CLAIM"
+  ],
+  "original_group": "M4-1"
+}

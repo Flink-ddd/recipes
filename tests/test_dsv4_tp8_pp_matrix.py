@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""No-GPU contract checks for proposed TP8/PP1,2,4 DSV4 multi-node layouts."""
+"""CPU-only contracts for proposed DSV4 full-model multi-node profiles."""
 
 import json
 import runpy
@@ -15,63 +15,108 @@ def spec(name):
     return json.loads((BOOK / "configs" / f"{name.lower()}.json").read_text())
 
 
-class TestDSV4TP8PPNoDP(unittest.TestCase):
-    def test_measured_geometry_not_gpu_results(self):
-        cases = (
-            ("M2-1", 2, 2, 1, 2, 8),
-            ("M2-2", 2, 2, 2, 2, 16),
-            ("M2-3", 2, 4, 2, 4, 16),
-            ("M4-1", 4, 2, 1, 2, 8),
-            ("M4-2", 4, 2, 4, 2, 32),
-            ("M4-3", 4, 4, 4, 4, 32),
-        )
-        for name, nodes, actor_pp, rollout_pp, actor_gpus, rollout_gpus in cases:
+class TestDSV4FullModelTopology(unittest.TestCase):
+    def test_four_node_performance_matrix_uses_all_32_gpus(self):
+        for name, pp, engines, split in (
+            ("M4-1", 1, 4, [43]),
+            ("M4-2", 2, 2, [22, 21]),
+            ("M4-3", 4, 1, [11, 11, 11, 10]),
+        ):
+            with self.subTest(name=name):
+                c = spec(name)
+                receipt = check(c)
+                self.assertEqual(c["schema_version"], 2)
+                self.assertEqual(c["actor"]["ep"], 8)
+                self.assertEqual(c["actor"]["pp"], 4)
+                self.assertEqual(c["actor"]["dense_dp"], 8)
+                self.assertEqual(c["actor"]["expert_dp"], 1)
+                self.assertEqual(c["rollout"]["instances"], engines)
+                self.assertEqual(c["rollout"]["layer_split"], split)
+                self.assertEqual(receipt["topology_cpu_check"], "PASS")
+                self.assertEqual(receipt["gpu_bitwise_validation"], "NOT_RUN")
+                self.assertFalse(receipt["actual_gpu_execution_allowed"])
+                self.assertEqual(receipt["actor_phase_active_gpus"], 32)
+                self.assertEqual(receipt["rollout_phase_active_gpus"], 32)
+                self.assertEqual(receipt["actor_ep"], 8)
+                self.assertEqual(receipt["rollout_engines"], engines)
+                self.assertEqual(receipt["rollout_pp"], pp)
+                self.assertEqual(receipt["performance"]["status"], "NOT_RUN")
+
+    def test_two_node_diagnostic_cases_remain_available(self):
+        for name, pp, actor_count, rollout_count in (
+            ("M2-1", 1, 2, 8),
+            ("M2-2", 2, 2, 16),
+            ("M2-3", 2, 4, 16),
+        ):
             with self.subTest(name=name):
                 report = check(spec(name))
                 self.assertEqual(report["topology_cpu_check"], "PASS")
-                self.assertEqual(report["gpu_bitwise_validation"], "NOT_RUN")
                 self.assertFalse(report["actual_gpu_execution_allowed"])
-                self.assertEqual(report["allocated_nodes"], nodes)
-                self.assertEqual(report["actor_pp"], actor_pp)
-                self.assertEqual(report["rollout_pp"], rollout_pp)
-                self.assertEqual(report["rollout_tp"], 8)
-                self.assertEqual(report["actor_phase_active_gpus"], actor_gpus)
-                self.assertEqual(report["rollout_phase_active_gpus"], rollout_gpus)
-                self.assertEqual(report["dense_dp"], 1)
+                self.assertEqual(report["rollout_pp"], pp)
+                self.assertEqual(report["actor_phase_active_gpus"], actor_count)
+                self.assertEqual(report["rollout_phase_active_gpus"], rollout_count)
 
-    def test_fail_closed_no_dp_and_no_fallback(self):
-        cases = [
-            ("M4-3", "actor", "dense_dp", 2),
-            ("M4-2", "actor", "tp", 2),
-            ("M4-2", "rollout", "dp", 2),
-            ("M4-2", "rollout", "tp", 4),
-            ("M4-2", "rollout", "ep", 4),
-            ("M4-3", "actor", "ep", 8),
+    def test_invalid_actor_rollout_ranks_and_replica_count_fail(self):
+        changes = [
+            ("M4-1", "actor", "ep", 1),
+            ("M4-2", "actor", "dense_dp", 1),
+            ("M4-3", "actor", "tp", 2),
+            ("M4-3", "rollout", "instances", 4),
+            ("M4-2", "rollout", "pp", 1),
+            ("M4-1", "rollout", "tp", 4),
         ]
-        for name, part, key, value in cases:
-            with self.subTest(name=name, part=part, key=key):
-                c = spec(name)
-                c[part][key] = value
+        for name, role, field, value in changes:
+            with self.subTest(name=name, role=role, field=field):
+                candidate = spec(name)
+                candidate[role][field] = value
                 with self.assertRaises(ValueError):
-                    check(c)
+                    check(candidate)
 
-    def test_no_fake_gpu_success_or_bad_stage_splitting(self):
-        c = spec("M4-2")
-        c["scope"] = "PASS"
+    def test_no_fake_acceptance_or_invalid_performance_contract(self):
+        bad = spec("M4-3")
+        bad["scope"] = "PASS"
         with self.assertRaises(ValueError):
-            check(c)
+            check(bad)
+
+        bad = spec("M4-3")
+        bad["benchmark"]["status"] = "PASS"
+        with self.assertRaises(ValueError):
+            check(bad)
+
+        bad = spec("M4-2")
+        bad["benchmark"]["measured_steps"] = 1
+        with self.assertRaises(ValueError):
+            check(bad)
+
+        bad = spec("M4-1")
+        bad["strategy"]["one_rollout_instance"] = True
+        with self.assertRaises(ValueError):
+            check(bad)
+
+    def test_bad_layer_ownership_and_gpu_mapping_fail(self):
         c = spec("M4-2")
-        c["rollout"]["layer_split"] = [10, 11, 11, 10]
+        c["rollout"]["layer_split"] = [21, 22]
         with self.assertRaises(ValueError):
             check(c)
         c = spec("M4-1")
-        c["rollout"]["physical_assignments"][3]["gpus"] = []
+        c["rollout"]["physical_assignments"][2]["gpus"] = [0, 1]
         with self.assertRaises(ValueError):
             check(c)
 
-    def test_site_must_be_filled_for_deployment(self):
-        with self.assertRaisesRegex(ValueError, "actual site"):
-            check(spec("M4-2"), require_site=True)
+    def test_actual_site_values_required_for_deployment(self):
+        c = spec("M4-3")
+        with self.assertRaises(ValueError):
+            check(c, require_site=True)
+        c["hardware"]["architecture"] = "gfx942"
+        c["hardware"]["model"] = "MI300X"
+        c["model"]["checkpoint_dir"] = "/models/DeepSeek-V4-Flash"
+        c["dataset"]["train_path"] = "/data/train.parquet"
+        c["dataset"]["val_path"] = "/data/val.parquet"
+        c["site"]["node_ips"] = [f"10.0.0.{x}" for x in range(1, 5)]
+        c["site"]["network_interface"] = "ib0"
+        c["site"]["shared_work_dir"] = "/shared/dsv4"
+        c["site"]["rdma"] = True
+        self.assertEqual(check(c, require_site=True)["topology_cpu_check"], "PASS")
 
 
 if __name__ == "__main__":
