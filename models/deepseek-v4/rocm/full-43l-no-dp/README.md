@@ -6,6 +6,12 @@
 
 The original full-model project remains in the historical directory `full-43l-no-dp` for stable links. The new 32-GPU Actor EP8 matrix intentionally follows the **verl-like training allocation** and must not be represented as a four-rank or replica-free Actor.
 
+## Current AMD milestone — Matrix A required, Matrix B deferred
+
+**P0 — current AMD delivery:** qualify **M4-1**, the verl-aligned full-model 32-GPU baseline, with original 43-layer DAPO GRPO, three effective optimizer updates, independent Actor/Rollout raw-FP32 Zero Mismatch, full weight-version/fresh-fixed audits and measured performance. **P1 — Matrix A extension:** M4-2 and M4-3 after the baseline, subject to their own PP2/PP4 integration and GPU qualification. They do **not** block the first M4-1 milestone.
+
+**Matrix B (C1–C5) is optional Phase 2, NOT required for the current AMD delivery.** No EP4/TP4 implementation, C-case execution, additional Bitwise sweeps or Matrix B result artifacts are needed to accept the Matrix A P0 milestone. Matrix B may remain `NOT_RUN` without causing a current-delivery failure. All strict numerical, effective-update and performance requirements **still apply** to any Matrix A case being reported as `PASS`.
+
 ## Four-node primary performance matrix — 4 × 8 MI300X
 
 **Actor common to all three:** Megatron-LM + RL-Kernel, TP1/PP4/EP8 (32 GPUs), ETP1, CP1, original 43-layer split `11/11/11/10`. Each node has eight EP ranks belonging to its Pipeline Stage. The rank layout contains ordinary replicated non-expert weights under Megatron semantics; its numeric and memory effects are part of real GPU qualification.
@@ -34,7 +40,7 @@ Use original **DeepSeek-V4-Flash 43 layers** and original **DAPO-Math-17k mathem
 
 [Performance and report contract](PERFORMANCE.md) requires `matrix.csv`, `matrix.json`, raw receipts, source/data/image checksums, timing diagrams, W&B Offline ZIP and a terminal status per group. No speedup, throughput or numerical success should be filled in until measured.
 
-## Matrix B — full-model TP/EP numerical consistency sweep (proposed)
+## Matrix B — full-model TP/EP numerical consistency sweep (optional Phase 2; out of current AMD scope)
 
 Matrix A above is the **primary 32-GPU performance study**: the Actor remains TP1/PP4/EP8 and four-node Rollout deployments vary Pipeline depth and engine count. Matrix B instead asks whether the **same original model and fixed response token IDs** retain strict numerical agreement as Actor expert sharding or Rollout Tensor/Pipeline partitioning changes.
 
@@ -55,7 +61,7 @@ All five are **candidate experiments only**: no C1–C5 execution configuration,
 
 When full-model execution is feasible, each accepted case also needs three effective DAPO mathematical GRPO updates, nonzero advantages, correct v0–v3 policy versions, real parameter changes, full readback and fresh/fixed post-update audits. Preserve kernel/ROCm/source hashes, exact first-divergence trace, model/data SHA256 and a clear `PASS`, `FAIL`, `BLOCKED` or `NOT_RUN` status. Different active GPU counts mean **C1–C5 are numerical sensitivity tests, not same-cost performance arms**. The M4 matrix remains the source for matched 32-GPU throughput and E2E time comparisons.
 
-**AMD action:** first qualify C1 using one of the actual M4-1 engines; add C2/C3 only after the MI300X capacity and implementation gates pass, then C4/C5 for stage-mapping effects. Stage and expert configuration support requires separate RL-Kernel/verl PRs and fresh real-GPU verification. See [AMD Runbook](AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b).
+**Future Phase 2 action only (not a current AMD requirement):** if Matrix B is separately approved, first qualify C1 using one of the actual M4-1 engines; add C2/C3 only after MI300X capacity and implementation gates pass, then C4/C5 for stage-mapping effects. Stage and expert configuration support requires separate RL-Kernel/verl PRs and fresh real-GPU verification. See [AMD Runbook](AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b).
 
 ## Two-node and special topology diagnostics
 
