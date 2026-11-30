@@ -5,11 +5,12 @@
 No GPU validation or math/bitwise acceptance is inferred from a Docker build.
 """
 
+from pathlib import Path
+
 import argparse
 import hashlib
 import json
 import subprocess
-from pathlib import Path
 
 
 BOOK = Path(__file__).resolve().parent
