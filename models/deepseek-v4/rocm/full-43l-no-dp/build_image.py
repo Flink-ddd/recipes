@@ -8,11 +8,10 @@ No GPU validation or math/bitwise acceptance is inferred from a Docker build.
 import argparse
 import hashlib
 import json
-import pathlib
 import subprocess
+from pathlib import Path
 
-
-BOOK = pathlib.Path(__file__).resolve().parent
+BOOK = Path(__file__).resolve().parent
 ROOT = BOOK.parents[3]
 
 
@@ -25,7 +24,7 @@ def run(args, *, capture=False):
 
 def sha256(path):
     h = hashlib.sha256()
-    with pathlib.Path(path).open("rb") as f:
+    with Path(path).open("rb") as f:
         for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
@@ -33,7 +32,7 @@ def sha256(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--work", required=True, type=pathlib.Path)
+    parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--arch", choices=("gfx942", "gfx950"), required=True)
     parser.add_argument("--export", action="store_true", help="docker save for identical image transfer")
     parser.add_argument("--dry-run", action="store_true")
