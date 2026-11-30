@@ -6,6 +6,12 @@
 
 The original full-model project remains in the historical directory `full-43l-no-dp` for stable links. The new 32-GPU Actor EP8 matrix intentionally follows the **verl-like training allocation** and must not be represented as a four-rank or replica-free Actor.
 
+## Current AMD milestone — Matrix A required, Matrix B deferred
+
+**P0 — current AMD delivery:** qualify **M4-1**, the verl-aligned full-model 32-GPU baseline, with original 43-layer DAPO GRPO, three effective optimizer updates, independent Actor/Rollout raw-FP32 Zero Mismatch, full weight-version/fresh-fixed audits and measured performance. **P1 — Matrix A extension:** M4-2 and M4-3 after the baseline, subject to their own PP2/PP4 integration and GPU qualification. They do **not** block the first M4-1 milestone.
+
+**Matrix B (C1–C5) is optional Phase 2, NOT required for the current AMD delivery.** No EP4/TP4 implementation, C-case execution, additional Bitwise sweeps or Matrix B result artifacts are needed to accept the Matrix A P0 milestone. Matrix B may remain `NOT_RUN` without causing a current-delivery failure. All strict numerical, effective-update and performance requirements **still apply** to any Matrix A case being reported as `PASS`.
+
 ## Four-node primary performance matrix — 4 × 8 MI300X
 
 **Actor common to all three:** Megatron-LM + RL-Kernel, TP1/PP4/EP8 (32 GPUs), ETP1, CP1, original 43-layer split `11/11/11/10`. Each node has eight EP ranks belonging to its Pipeline Stage. The rank layout contains ordinary replicated non-expert weights under Megatron semantics; its numeric and memory effects are part of real GPU qualification.
@@ -34,7 +40,7 @@ Use original **DeepSeek-V4-Flash 43 layers** and original **DAPO-Math-17k mathem
 
 [Performance and report contract](PERFORMANCE.md) requires `matrix.csv`, `matrix.json`, raw receipts, source/data/image checksums, timing diagrams, W&B Offline ZIP and a terminal status per group. No speedup, throughput or numerical success should be filled in until measured.
 
-## Matrix B — full-model TP/EP numerical consistency sweep (proposed)
+## Matrix B — full-model TP/EP numerical consistency sweep (optional Phase 2; out of current AMD scope)
 
 Matrix A above is the **primary 32-GPU performance study**: the Actor remains TP1/PP4/EP8 and four-node Rollout deployments vary Pipeline depth and engine count. Matrix B instead asks whether the **same original model and fixed response token IDs** retain strict numerical agreement as Actor expert sharding or Rollout Tensor/Pipeline partitioning changes.
 
@@ -55,7 +61,7 @@ All five are **candidate experiments only**: no C1–C5 execution configuration,
 
 When full-model execution is feasible, each accepted case also needs three effective DAPO mathematical GRPO updates, nonzero advantages, correct v0–v3 policy versions, real parameter changes, full readback and fresh/fixed post-update audits. Preserve kernel/ROCm/source hashes, exact first-divergence trace, model/data SHA256 and a clear `PASS`, `FAIL`, `BLOCKED` or `NOT_RUN` status. Different active GPU counts mean **C1–C5 are numerical sensitivity tests, not same-cost performance arms**. The M4 matrix remains the source for matched 32-GPU throughput and E2E time comparisons.
 
-**AMD action:** first qualify C1 using one of the actual M4-1 engines; add C2/C3 only after the MI300X capacity and implementation gates pass, then C4/C5 for stage-mapping effects. Stage and expert configuration support requires separate RL-Kernel/verl PRs and fresh real-GPU verification. See [AMD Runbook](AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b).
+**Future Phase 2 action only (not a current AMD requirement):** if Matrix B is separately approved, first qualify C1 using one of the actual M4-1 engines; add C2/C3 only after MI300X capacity and implementation gates pass, then C4/C5 for stage-mapping effects. Stage and expert configuration support requires separate RL-Kernel/verl PRs and fresh real-GPU verification. See [AMD Runbook](AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b).
 
 ## Two-node and special topology diagnostics
 
@@ -75,7 +81,7 @@ Preserve the original mathematical reward, bitwise equality and all independent 
 
 ## CPU preflight and Docker environment preparation
 
-**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The following commands are intentionally non-executing and are retained for manual inspection; AMD should use the runbook's consistent M4-3 example, actual site variables and `gfx942` for MI300X.
+**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The preflight commands are CPU-only and do not launch GPU training; the later Docker build is an explicit optional preparation step. AMD should use the runbook's M4-1 baseline example, actual site variables and `gfx942` for MI300X.
 
 Use the linked M4 and M2 files in [topology-matrix/configs](topology-matrix/configs/). With installed Git, Docker and Python on the AMD head node, clone `recipes:main`, copy one JSON to an actual writable shared work directory, fill node IPs, model path, Parquet, network interface/actual GPU architecture and confirmed RDMA status.
 
@@ -83,17 +89,23 @@ Use the linked M4 and M2 files in [topology-matrix/configs](topology-matrix/conf
 git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
 export WORK=/shared/dsv4-43l
+export PROFILE=M4-1
+export GPU_ARCH=gfx942                  # MI300X
 mkdir -p "$WORK"
-cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-3.json "$WORK/m4-3.json"
-# Edit placeholders, then inspect only; NEVER starts a GPU job:
-python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-3.json"
-python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-3.json" --check-site
-# Docker Hub pinned base -> source-pinned derived runtime, MI300X gfx942 example:
+cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-1.json "$WORK/m4-1.json"
+# First run the CPU-only candidate check and Docker build dry-run:
+bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh
+# Fill the actual hardware, node IPs, network, checkpoint and data paths
+# in $WORK/m4-1.json, then validate the completed site configuration:
+bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh --check-site
+
+# Optional explicit image build/export after source and site review
+# (does not perform GPU or numerical acceptance):
 python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx942 --dry-run
 python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx942 --export
 ```
 
-The builder pulls immutable `vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f`, fetches locked RL-Kernel dsv4-rocm and verl fork-main source revisions, and produces a **new** runtime image ID and optional verified tar archive. Use `--arch gfx942` on matching gfx942 nodes; **do not** assume a 4L dependency image is a validated 43L runtime. Distribute one identical image across all nodes; compare real source SHAs and binary manifests. Original 43L weights and DAPO assets must be obtained separately and SHA-locked; old 4L/7L checkpoints cannot substitute.
+The preflight writes `m4-1-cpu-contract.json` and `m4-1-docker-plan.json` under `WORK`, matching the [AMD Runbook](AMD-RUNBOOK.md). The actual image builder pulls immutable `vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f`, fetches locked RL-Kernel dsv4-rocm and verl fork-main source revisions, and produces a **new** runtime image ID and optional verified tar archive. Use `--arch gfx942` on matching gfx942 nodes; **do not** assume a 4L dependency image is a validated 43L runtime. Distribute one identical image across all nodes; compare real source SHAs and binary manifests. Original 43L weights and DAPO assets must be obtained separately and SHA-locked; old 4L/7L checkpoints cannot substitute.
 
 Static checker output deliberately shows `actual_gpu_execution_allowed=false`. Once framework integration is implemented and approved, run HIP/RCCL GPU qualifications, true real-model workloads and independent verification; this repo branch does not make a 43L execution claim.
 

@@ -30,6 +30,12 @@ The archived four-layer `run.py` and configurations are retained for historical 
 
 The Rollout always uses **32 physical GPUs** but varies its logical engine topology. One engine's TP8 ranks stay within a node; PP communication traverses nodes for M4-2/M4-3. Actor and Rollout occupy the same GPU pool **in separate phases**, not simultaneously.
 
+### AMD delivery scope and priorities
+
+**Current AMD delivery: Matrix A only.** **P0** is the verl-aligned **M4-1** 32-GPU baseline, including full-model DAPO training, three effective GRPO updates, independent raw-FP32 Zero Mismatch, complete policy-version/readback audits and measured performance. **P1** is M4-2 and M4-3 Pipeline extension after M4-1 has been qualified; neither is a prerequisite for accepting the initial M4-1 milestone.
+
+**Matrix B (C1–C5) is optional Phase 2 and explicitly out of scope for the current AMD delivery.** AMD does **not** need to implement its EP4/TP4 variants, run C1–C5 or supply Matrix B evidence for Matrix A / M4-1 acceptance. Leaving Matrix B as `NOT_RUN` must not block the current milestone. This scope separation does **not** relax any correctness, effective-update or performance requirements for a Matrix A configuration that is actually submitted as `PASS`.
+
 ### Four nodes × 8 GPUs — primary M4-1 through M4-3
 
 | Group | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout engines | Rollout GPUs | Main measurement |
@@ -56,7 +62,7 @@ First complete independent **raw-FP32 Zero Mismatch**, actual stage and model re
 
 When comparing the functional verl baseline, match checkpoint, precision, dataset, seed, batch and answer-length limits. Verl's QAT/FP8 proximity metric **does not** satisfy our independent bitwise gate. Never compare unlike GPU architectures as a same-hardware speedup.
 
-### Matrix B — TP/EP numerical consistency sweep (proposed)
+### Matrix B — TP/EP numerical consistency sweep (optional Phase 2; not required for current AMD delivery)
 
 The M4-1～M4-3 table above is **Matrix A: performance and scalability**. It keeps Actor TP1/PP4/EP8 and Rollout TP8 fixed, changing Rollout Pipeline depth and engine count. To assess flexible parallelism independently, **Matrix B** varies exactly one principal TP/EP dimension at a time while using the same full 43-layer checkpoint and fixed reference response tokens.
 
@@ -123,19 +129,19 @@ git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
 git rev-parse HEAD                      # record exact recipe revision
 export WORK=/shared/dsv4-43l
-export PROFILE=M4-3
+export PROFILE=M4-1
 export GPU_ARCH=gfx942                  # MI300X
 mkdir -p "$WORK"
-cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-3.json "$WORK/m4-3.json"
+cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-1.json "$WORK/m4-1.json"
 
 # Candidate geometry and Docker build command only:
 bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh
 
-# After editing the site/model/data placeholders in $WORK/m4-3.json:
+# After editing the site/model/data placeholders in $WORK/m4-1.json:
 bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh --check-site
 ```
 
-The preflight emits `m4-3-cpu-contract.json` and `m4-3-docker-plan.json` under `WORK`. Actual image building is a separate, explicit step using [build_image.py](full-43l-no-dp/build_image.py). The original dependency image is **not** a prevalidated 43-layer runtime. AMD must verify the hardware, full checkpoint, original data, compiled libraries and source/image hashes before attempting real training.
+The preflight emits `m4-1-cpu-contract.json` and `m4-1-docker-plan.json` under `WORK`. Actual image building is a separate, explicit step using [build_image.py](full-43l-no-dp/build_image.py). The original dependency image is **not** a prevalidated 43-layer runtime. AMD must verify the hardware, full checkpoint, original data, compiled libraries and source/image hashes before attempting real training.
 
 The complete sequence, external verl comparison, MI300X memory feasibility gate, failure triage and handoff format are in the [AMD runbook](full-43l-no-dp/AMD-RUNBOOK.md). All current M2/M4 JSON profiles retain `CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED` and cannot be run directly through the old root `run.py`.
 
