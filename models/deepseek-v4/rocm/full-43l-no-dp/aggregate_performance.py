@@ -114,9 +114,9 @@ def collect(path, name):
         if field == "image_digest":
             require(isinstance(value, str) and value.startswith("sha256:"), f"{name}: image digest missing")
             value = value.removeprefix("sha256:")
+        expected_chars = 40 if field == "recipe_commit" else 64
         require(
-            isinstance(value, str) and len(value) == 64 if field != "recipe_commit" else isinstance(value, str)
-            and len(value) == 40,
+            isinstance(value, str) and len(value) == expected_chars,
             f"{name}: {field} is not a complete digest",
         )
         require(all(c in "0123456789abcdef" for c in value), f"{name}: {field} is not hex")
@@ -135,7 +135,9 @@ def collect(path, name):
         type(bench.get("logical_output_tokens")) is int and bench["logical_output_tokens"] > 0,
         f"{name}: real logical output tokens required",
     )
-    require(is_number(bench.get("measured_wall_seconds"), positive=True), f"{name}: measured wall seconds missing")
+    require(
+        is_number(bench.get("measured_wall_seconds"), positive=True), f"{name}: measured wall seconds missing"
+    )
     require(is_number(bench.get("peak_hbm_gib"), positive=True), f"{name}: actual peak GPU HBM required")
     for source, _ in TIME_FIELDS:
         require(is_number(bench.get(source)), f"{name}: missing real {source}")
