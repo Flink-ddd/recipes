@@ -15,6 +15,7 @@ This is the operational runbook for the [DeepSeek V4 ROCm Recipe](../README.md).
 | [Topology checker](topology-matrix/check.py) | CPU geometry checks, not GPU scheduling |
 | [Image builder](build_image.py) | Derived runtime from pinned dependencies; not an execution proof |
 | [CPU preflight](amd_preflight.sh) | A single, non-executing AMD host command |
+| [Performance receipt contract](PERFORMANCE.md) | True per-step measurements, official matrix generation and no invented metrics |
 | [Upstream verl script](https://github.com/verl-project/verl/blob/main/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh) | Functional baseline for actual full-model RL training |
 
 The project uses `RL-Align/RL-Kernel` (`dsv4-rocm`), `RL-Align/verl` and `RL-Align/recipes`. Pin every source commit and the derived image ID for each recorded run. The source lock is an **initial planning snapshot**: an AMD fix in a separate PR requires an explicit lock update and a fresh validation record.
@@ -147,6 +148,7 @@ For each candidate provide:
 - Independent verifier receipts and fresh/fixed audit outputs for each actual update. Keep first-divergence traces and failed attempts.
 - Peak GPU memory, network and RCCL traces, exact image/model/dataset SHA256 and all relevant source revisions.
 - A **credential-free** W&B Offline ZIP, plots, `SYNC.md` and `SHA256SUMS`. Do not include API keys or complete model weights.
+- Run [aggregate_performance.py](aggregate_performance.py) with the real M4 receipts to publish `matrix.csv`, `matrix.json` and `matrix.md`; follow the [performance receipt schema](PERFORMANCE.md). The helper is CPU-only and cannot certify the raw GPU verifier itself.
 
 A formal result is `PASS` only if all numerical, optimizer and evidence requirements succeed on the specified model, hardware and source lock. CPU planning output and derived-image build results must remain separately marked `NOT_RUN`.
 
