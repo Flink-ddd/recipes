@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+"""CPU-only tests for the full-43L GPU-receipt performance aggregator."""
+
+import hashlib
+import json
+import runpy
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "models/deepseek-v4/rocm/full-43l-no-dp/aggregate_performance.py"
+TOOLS = runpy.run_path(str(MODULE))
+aggregate = TOOLS["run"]
+collect = TOOLS["collect"]
+
+
+def fixture(directory, *, group="M4-1"):
+    verifier = directory / "verifier.json"
+    verifier.write_text('{"status":"PASS","test_fixture":true}')
+    pp, instances = {"M4-1": (1, 4), "M4-2": (2, 2), "M4-3": (4, 1)}[group]
+    return {
+        "group": group,
+        "status": "PASS",
+        "gpu_count": 32,
+        "actor_tp_pp_ep": [1, 4, 8],
+        "rollout_tp_pp_ep": [8, pp, 1],
+        "rollout_engines": instances,
+        "hardware": "UNIT_TEST_ONLY",
+        "numerical": {
+            "effective_updates": 3,
+            "mismatches": 0,
+            "compared_tokens": 1000,
+            "fresh_fixed_audit": True,
+            "all_engines_verified": True,
+        },
+        "evidence": {
+            "model_sha256": "a" * 64,
+            "dataset_sha256": "b" * 64,
+            "image_digest": "sha256:" + "c" * 64,
+            "recipe_commit": "d" * 40,
+            "independent_verifier_file": str(verifier),
+            "independent_verifier_sha256": hashlib.sha256(verifier.read_bytes()).hexdigest(),
+        },
+        "benchmark": {
+            "status": "PASS",
+            "warmup_steps": 5,
+            "measured_steps": 20,
+            "logical_output_tokens": 4000,
+            "measured_wall_seconds": 100.0,
+            "peak_hbm_gib": 105.5,
+            "end_to_end_seconds_total": 100.0,
+            "rollout_seconds_total": 50.0,
+            "actor_logprob_seconds_total": 10.0,
+            "actor_train_seconds_total": 30.0,
+            "sync_seconds_total": 5.0,
+            "rccl_seconds_total": 2.0,
+        },
+    }
+
+
+class TestFullModelGPUReceiptAggregator(unittest.TestCase):
+    def test_no_receipts_do_not_invent_results(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            rows = aggregate(directory / "missing", directory / "out")
+            self.assertEqual([row["status"] for row in rows], ["NOT_RUN"] * 3)
+            self.assertTrue(all(row["logical_output_tokens_per_second"] == "N/A" for row in rows))
+            self.assertIn("N/A", (directory / "out/matrix.md").read_text())
+
+    def test_provenance_checked_fixture_computes_throughput(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            input_dir = directory / "receipts"
+            input_dir.mkdir()
+            for group in ("M4-1", "M4-2", "M4-3"):
+                input_dir.joinpath(group.lower() + ".json").write_text(
+                    json.dumps(fixture(directory, group=group))
+                )
+            rows = aggregate(input_dir, directory / "out")
+            self.assertEqual([r["status"] for r in rows], ["PASS"] * 3)
+            self.assertTrue(all(r["logical_output_tokens_per_second"] == 40.0 for r in rows))
+            self.assertEqual(rows[1]["rollout_engines"], 2)
+            self.assertEqual(rows[2]["rollout_tp_pp_ep"], "8/4/1")
+            self.assertEqual(rows[0]["actor_train_seconds_per_step"], 1.5)
+            self.assertEqual(rows[0]["peak_hbm_gib"], 105.5)
+
+    def test_wrong_engine_count_or_bitwise_failure_rejected(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            value = fixture(directory)
+            value["rollout_engines"] = 1
+            file = directory / "m4-1.json"
+            file.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "engine count"):
+                collect(file, "M4-1")
+            value = fixture(directory)
+            value["numerical"]["mismatches"] = 1
+            file.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "mismatches"):
+                collect(file, "M4-1")
+
+    def test_steady_state_and_evidence_are_required(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            value = fixture(directory)
+            file = directory / "m4-1.json"
+            value["benchmark"]["measured_steps"] = 1
+            file.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "twenty measured"):
+                collect(file, "M4-1")
+            value = fixture(directory)
+            value["evidence"]["independent_verifier_sha256"] = "0" * 64
+            file.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "verifier digest"):
+                collect(file, "M4-1")
+
+    def test_fail_and_blocked_never_publish_throughput(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            value = fixture(directory)
+            value["status"] = "BLOCKED"
+            value["reason"] = "GPU memory unavailable"
+            file = directory / "m4-1.json"
+            file.write_text(json.dumps(value))
+            row = collect(file, "M4-1")
+            self.assertEqual(row["status"], "BLOCKED")
+            self.assertEqual(row["logical_output_tokens_per_second"], "N/A")
+            self.assertEqual(row["reason"], "GPU memory unavailable")
+
+
+if __name__ == "__main__":
+    unittest.main()
