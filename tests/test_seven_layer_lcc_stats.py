@@ -18,17 +18,28 @@ def _write(path, value):
 
 def run_root(tmp_path, name, group, digest="aa" * 32, rewards=(0.0, 0.5, 0.25, 0.25)):
     base = tmp_path / name / group / "lcc"
-    samples = [
-        dict(prompt_ids=[1] * 4, response_ids=[2] * n) for n in (8, 3, 8, 5)
-    ]
+    samples = [dict(prompt_ids=[1] * 4, response_ids=[2] * n) for n in (8, 3, 8, 5)]
     _write(base / "v0-generate/generated-batch.json", dict(samples=samples))
     advantages = [-1.5, 1.5, 0.0, 0.0]
-    _write(base / "update-1/reward-advantage-rank-0.json", dict(
-        raw_rewards=list(rewards), advantages=advantages, advantage_mean_abs=0.75, advantage_std=1.0607))
-    _write(base / "steps.json", [dict(
-        update=1, response_tokens=24, generation=dict(seconds=10.04), actor=dict(seconds=20.0),
-        fresh_verification=dict(policy_state_digest=digest, status="PASS", compared_tokens=24, mismatch_count=0),
-        fixed_verification=dict(status="PASS"))])
+    _write(
+        base / "update-1/reward-advantage-rank-0.json",
+        dict(raw_rewards=list(rewards), advantages=advantages, advantage_mean_abs=0.75, advantage_std=1.0607),
+    )
+    _write(
+        base / "steps.json",
+        [
+            dict(
+                update=1,
+                response_tokens=24,
+                generation=dict(seconds=10.04),
+                actor=dict(seconds=20.0),
+                fresh_verification=dict(
+                    policy_state_digest=digest, status="PASS", compared_tokens=24, mismatch_count=0
+                ),
+                fixed_verification=dict(status="PASS"),
+            )
+        ],
+    )
     return str(tmp_path / name)
 
 
