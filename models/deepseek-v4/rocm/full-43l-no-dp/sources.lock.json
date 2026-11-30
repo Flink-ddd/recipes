@@ -30,10 +30,50 @@
     "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674"
   },
   "execution": {
-    "status": "BLOCKED_ON_PPINTEGRATION_AND_GPU_QUALIFICATION",
-    "dp": 1,
+    "status": "BLOCKED_ON_STRICT_ACTOR_EP8_MULTI_ENGINE_PP_AND_GPU_QUALIFICATION",
+    "topology_schema_version": 2,
+    "actor": {
+      "tp": 1,
+      "pp": 4,
+      "ep": 8,
+      "etp": 1,
+      "cp": 1,
+      "physical_ranks": 32,
+      "derived_dense_replication_factor": 8
+    },
+    "rollout_options": [
+      {
+        "candidate": "M4-1",
+        "tp": 8,
+        "pp": 1,
+        "ep": 1,
+        "engines": 4,
+        "physical_gpus": 32
+      },
+      {
+        "candidate": "M4-2",
+        "tp": 8,
+        "pp": 2,
+        "ep": 1,
+        "engines": 2,
+        "physical_gpus": 32
+      },
+      {
+        "candidate": "M4-3",
+        "tp": 8,
+        "pp": 4,
+        "ep": 1,
+        "engines": 1,
+        "physical_gpus": 32
+      }
+    ],
     "mode": "strict-FP32-bitwise",
     "claimed_passes": 0,
-    "kl_loss": false
+    "kl_loss": false,
+    "benchmark": {
+      "warmup_steps": 5,
+      "measured_steps": 20,
+      "status": "NOT_RUN"
+    }
   }
 }
