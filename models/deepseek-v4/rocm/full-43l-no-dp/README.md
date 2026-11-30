@@ -34,6 +34,29 @@ Use original **DeepSeek-V4-Flash 43 layers** and original **DAPO-Math-17k mathem
 
 [Performance and report contract](PERFORMANCE.md) requires `matrix.csv`, `matrix.json`, raw receipts, source/data/image checksums, timing diagrams, W&B Offline ZIP and a terminal status per group. No speedup, throughput or numerical success should be filled in until measured.
 
+## Matrix B — full-model TP/EP numerical consistency sweep (proposed)
+
+Matrix A above is the **primary 32-GPU performance study**: the Actor remains TP1/PP4/EP8 and four-node Rollout deployments vary Pipeline depth and engine count. Matrix B instead asks whether the **same original model and fixed response token IDs** retain strict numerical agreement as Actor expert sharding or Rollout Tensor/Pipeline partitioning changes.
+
+| Case | Actor TP/PP/EP | Actor active GPUs | Rollout TP/PP/EP | Rollout active GPUs (one engine) | One controlled question |
+|---|---|---:|---|---:|---|
+| **C1** | 1/4/8 | 32 | 8/1/1 | 8 | Canonical node-local TP8 scoring reference (one M4-1 engine) |
+| **C2** | 1/4/4 | 32 | 8/1/1 | 8 | Does EP4 change routing, expert GEMM and aggregation bits versus EP8? |
+| **C3** | 1/4/8 | 32 | 4/1/1 | 4 | Does TP4 change Tensor sharding, arithmetic or reductions versus TP8? |
+| **C4** | 1/4/8 | 32 | 4/2/1 | 8 | Does TP4 plus two cross-node Pipeline stages preserve the full model? |
+| **C5** | 1/4/8 | 32 | 8/2/1 | 16 | Does TP8 plus two Pipeline stages preserve strict scoring? |
+
+All five are **candidate experiments only**: no C1–C5 execution configuration, GPU capacity or Bitwise result is currently certified. They must not be passed directly into the existing M4 JSON checker. The Actor TP stays at 1. C2 retains 32 physical Actor GPUs: each PP Stage still has eight ranks, but EP4 forms **two expert groups per Stage**, unlike EP8. Expert-weight replication and communication therefore change, and a real memory/optimizer/routing audit is required. C3/C4 may not fit the original model in MI300X HBM. Mark `CAPACITY_BLOCKED` or `IMPLEMENTATION_BLOCKED` with measured evidence rather than substituting a truncated checkpoint or an unsupported kernel.
+
+### Distinguish two different numerical comparisons
+
+1. **Actor versus Rollout (within each case):** independently calculate original finite FP32 logprobs for every valid token of the **same response-token sequence and original policy version**. Exact word-by-word equality is the acceptance target; no `allclose` shortcut.
+2. **Cross-configuration (C2–C5 versus C1):** freeze original weights, prompt IDs, generated response token IDs, tokenizer and sampling inputs. Compare independent logprobs on **identical tokens** across the configurations. Report this mismatch count separately: passing Actor/Rollout parity in C2 does *not* imply C2 equals C1 bitwise.
+
+When full-model execution is feasible, each accepted case also needs three effective DAPO mathematical GRPO updates, nonzero advantages, correct v0–v3 policy versions, real parameter changes, full readback and fresh/fixed post-update audits. Preserve kernel/ROCm/source hashes, exact first-divergence trace, model/data SHA256 and a clear `PASS`, `FAIL`, `BLOCKED` or `NOT_RUN` status. Different active GPU counts mean **C1–C5 are numerical sensitivity tests, not same-cost performance arms**. The M4 matrix remains the source for matched 32-GPU throughput and E2E time comparisons.
+
+**AMD action:** first qualify C1 using one of the actual M4-1 engines; add C2/C3 only after the MI300X capacity and implementation gates pass, then C4/C5 for stage-mapping effects. Stage and expert configuration support requires separate RL-Kernel/verl PRs and fresh real-GPU verification. See [AMD Runbook](AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b).
+
 ## Two-node and special topology diagnostics
 
 The original [M2-1/M2-2/M2-3 candidate JSONs](topology-matrix/configs/) are unchanged and remain separate, unqualified **diagnostics**. Their smaller Actor layouts do not meet the primary 32-GPU full-model performance study. The former four-host cross-node TP8 stress configuration is preserved as an explicitly non-executable [diagnostic](topology-matrix/diagnostics/cross-node-tp8-4node.json), not as the new M4-1 throughput baseline.
