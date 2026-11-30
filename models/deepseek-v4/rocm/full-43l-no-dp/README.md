@@ -75,7 +75,7 @@ Preserve the original mathematical reward, bitwise equality and all independent 
 
 ## CPU preflight and Docker environment preparation
 
-**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The following commands are intentionally non-executing and are retained for manual inspection; AMD should use the runbook's consistent M4-3 example, actual site variables and `gfx942` for MI300X.
+**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The following commands are intentionally non-executing and are retained for manual inspection; AMD should use the runbook's M4-1 baseline example, actual site variables and `gfx942` for MI300X.
 
 Use the linked M4 and M2 files in [topology-matrix/configs](topology-matrix/configs/). With installed Git, Docker and Python on the AMD head node, clone `recipes:main`, copy one JSON to an actual writable shared work directory, fill node IPs, model path, Parquet, network interface/actual GPU architecture and confirmed RDMA status.
 
@@ -83,17 +83,23 @@ Use the linked M4 and M2 files in [topology-matrix/configs](topology-matrix/conf
 git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
 export WORK=/shared/dsv4-43l
+export PROFILE=M4-1
+export GPU_ARCH=gfx942                  # MI300X
 mkdir -p "$WORK"
-cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-3.json "$WORK/m4-3.json"
-# Edit placeholders, then inspect only; NEVER starts a GPU job:
-python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-3.json"
-python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-3.json" --check-site
-# Docker Hub pinned base -> source-pinned derived runtime, MI300X gfx942 example:
+cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-1.json "$WORK/m4-1.json"
+# First run the CPU-only candidate check and Docker build dry-run:
+bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh
+# Fill the actual hardware, node IPs, network, checkpoint and data paths
+# in $WORK/m4-1.json, then validate the completed site configuration:
+bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh --check-site
+
+# Optional explicit image build/export after source and site review
+# (does not perform GPU or numerical acceptance):
 python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx942 --dry-run
 python3 models/deepseek-v4/rocm/full-43l-no-dp/build_image.py --work "$WORK" --arch gfx942 --export
 ```
 
-The builder pulls immutable `vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f`, fetches locked RL-Kernel dsv4-rocm and verl fork-main source revisions, and produces a **new** runtime image ID and optional verified tar archive. Use `--arch gfx942` on matching gfx942 nodes; **do not** assume a 4L dependency image is a validated 43L runtime. Distribute one identical image across all nodes; compare real source SHAs and binary manifests. Original 43L weights and DAPO assets must be obtained separately and SHA-locked; old 4L/7L checkpoints cannot substitute.
+The preflight writes `m4-1-cpu-contract.json` and `m4-1-docker-plan.json` under `WORK`, matching the [AMD Runbook](AMD-RUNBOOK.md). The actual image builder pulls immutable `vensenmu/rl-kernel@sha256:f3bf76c2d3863bf5b3f6a912d106a6eb2042ad9898c54f60b1e9015d6aeb225f`, fetches locked RL-Kernel dsv4-rocm and verl fork-main source revisions, and produces a **new** runtime image ID and optional verified tar archive. Use `--arch gfx942` on matching gfx942 nodes; **do not** assume a 4L dependency image is a validated 43L runtime. Distribute one identical image across all nodes; compare real source SHAs and binary manifests. Original 43L weights and DAPO assets must be obtained separately and SHA-locked; old 4L/7L checkpoints cannot substitute.
 
 Static checker output deliberately shows `actual_gpu_execution_allowed=false`. Once framework integration is implemented and approved, run HIP/RCCL GPU qualifications, true real-model workloads and independent verification; this repo branch does not make a 43L execution claim.
 
