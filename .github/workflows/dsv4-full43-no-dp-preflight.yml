@@ -26,10 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Temporary Ruff formatting diagnostic
-        run: |
-          python3 -m pip install -q ruff==0.12.2
-          ruff format --diff tests/test_dsv4_amd_handoff.py || true
       - name: Syntax-check planner and image builder
         run: python3 -m py_compile models/deepseek-v4/rocm/full-43l-no-dp/preflight.py models/deepseek-v4/rocm/full-43l-no-dp/build_image.py models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py
       - name: Four-node no-DP M1/M2/M3 constraints
