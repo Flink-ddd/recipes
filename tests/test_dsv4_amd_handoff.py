@@ -35,7 +35,9 @@ class TestAMDRecipeHandoff(unittest.TestCase):
             for profile in CASES:
                 with self.subTest(profile=profile):
                     lower = profile.lower()
-                    shutil.copyfile(BOOK / "topology-matrix/configs" / f"{lower}.json", work / f"{lower}.json")
+                    shutil.copyfile(
+                        BOOK / "topology-matrix/configs" / f"{lower}.json", work / f"{lower}.json"
+                    )
                     proc = invoke(work, profile)
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     report = json.loads((work / f"{lower}-cpu-contract.json").read_text())
