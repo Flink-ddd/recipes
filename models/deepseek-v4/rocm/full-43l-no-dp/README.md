@@ -75,7 +75,7 @@ Preserve the original mathematical reward, bitwise equality and all independent 
 
 ## CPU preflight and Docker environment preparation
 
-**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The following commands are intentionally non-executing and are retained for manual inspection; AMD should use the runbook's M4-1 baseline example, actual site variables and `gfx942` for MI300X.
+**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The preflight commands are CPU-only and do not launch GPU training; the later Docker build is an explicit optional preparation step. AMD should use the runbook's M4-1 baseline example, actual site variables and `gfx942` for MI300X.
 
 Use the linked M4 and M2 files in [topology-matrix/configs](topology-matrix/configs/). With installed Git, Docker and Python on the AMD head node, clone `recipes:main`, copy one JSON to an actual writable shared work directory, fill node IPs, model path, Parquet, network interface/actual GPU architecture and confirmed RDMA status.
 
