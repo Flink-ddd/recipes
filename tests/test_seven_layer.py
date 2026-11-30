@@ -400,6 +400,7 @@ def test_aggregate_means_and_cumulative_consistency(tmp_path):
     agg = load("aggregate_matrix")
     run = full_run(tmp_path)
     cells = agg.aggregate([run], tmp_path / "out", lock_file(tmp_path))["cells"]["N1"]
+
     def value(key):
         return cells[key]["value"]
 
