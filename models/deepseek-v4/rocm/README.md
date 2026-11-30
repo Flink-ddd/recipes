@@ -22,11 +22,11 @@ The archived four-layer `run.py` and configurations are retained for historical 
 
 ### Four nodes × 8 GPUs (M4: primary AMD target)
 
-| Group | Actor TP/PP | Actor GPUs | Rollout TP/PP | Rollout GPUs | Placement & numerical focus |
+| Group | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout GPUs | Placement & numerical focus |
 |---|---|---:|---|---:|---|
-| [M4-1](full-43l-no-dp/topology-matrix/configs/m4-1.json) | 1/2 | 2 | 8/1 | 8 | One TP8 group split **2+2+2+2 across four nodes**; cross-node TP collective, compare against node-local TP8 |
-| [M4-2](full-43l-no-dp/topology-matrix/configs/m4-2.json) | 1/2 | 2 | 8/4 | 32 | TP8 **within each node**, PP4 **across four nodes**; actor PP2→rollout PP4 stage ownership/readback |
-| [M4-3](full-43l-no-dp/topology-matrix/configs/m4-3.json) | 1/4 | 4 | 8/4 | 32 | Actor PP4/rollout PP4, node-local TP8, end-to-end multi-stage sync |
+| [M4-1](full-43l-no-dp/topology-matrix/configs/m4-1.json) | 1/2/1 | 2 | 8/1/1 | 8 | One TP8 group split **2+2+2+2 across four nodes**; cross-node TP collective, compare against node-local TP8 |
+| [M4-2](full-43l-no-dp/topology-matrix/configs/m4-2.json) | 1/2/1 | 2 | 8/4/1 | 32 | TP8 **within each node**, PP4 **across four nodes**; actor PP2→rollout PP4 stage ownership/readback |
+| [M4-3](full-43l-no-dp/topology-matrix/configs/m4-3.json) | 1/4/1 | 4 | 8/4/1 | 32 | Actor PP4/rollout PP4, node-local TP8, end-to-end multi-stage sync |
 
 Because training and inference phases share the same physical GPU pool, **peak** active cards are 8, 32 and 32, not Actor GPUs + Rollout GPUs. M4-1 intentionally uses only eight of the available 32 cards during Rollout. M4-2/M4-3 use all 32 cards during Rollout. M4-1's cross-node TP8 is distinct from node-local TP8; they cannot be treated as identical transport without a real GPU test.
 
@@ -39,11 +39,11 @@ Original full 43 layers: Actor PP2 `[22,21]`, Actor PP4 `[11,11,11,10]`, Rollout
 
 ### Two nodes × 8 GPUs (M2: staged communication qualification)
 
-| Group | Actor TP/PP | Actor GPUs | Rollout TP/PP | Rollout GPUs | Focus |
+| Group | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Rollout GPUs | Placement & numerical focus |
 |---|---|---:|---|---:|---|
-| [M2-1](full-43l-no-dp/topology-matrix/configs/m2-1.json) | 1/2 | 2 | 8/1 | 8 | Cross-node TP8 as 4+4, compare with an independent node-local TP8 reference |
-| [M2-2](full-43l-no-dp/topology-matrix/configs/m2-2.json) | 1/2 | 2 | 8/2 | 16 | TP8 inside each node; two PP stages across nodes |
-| [M2-3](full-43l-no-dp/topology-matrix/configs/m2-3.json) | 1/4 | 4 | 8/2 | 16 | Actor PP4 expansion, Rollout TP8/PP2 and complete stage readback |
+| [M2-1](full-43l-no-dp/topology-matrix/configs/m2-1.json) | 1/2/1 | 2 | 8/1/1 | 8 | Cross-node TP8 as 4+4, compare with an independent node-local TP8 reference |
+| [M2-2](full-43l-no-dp/topology-matrix/configs/m2-2.json) | 1/2/1 | 2 | 8/2/1 | 16 | TP8 inside each node; two PP stages across nodes |
+| [M2-3](full-43l-no-dp/topology-matrix/configs/m2-3.json) | 1/4/1 | 4 | 8/2/1 | 16 | Actor PP4 expansion, Rollout TP8/PP2 and complete stage readback |
 
 These M2 configurations also use serialized Actor/Rollout phase reuse, with one logical model per role. For comparison, a distinct **one-node TP8 baseline** must also be measured, not silently substituted for the cross-node TP case. Candidate files document GPU maps and can be checked with the CPU-only validator below.
 
@@ -74,7 +74,7 @@ Both roles would occupy the same pool **sequentially**, not additional devices. 
 
 | Result | N1 | N2 | N3 | N4 | N5 |
 |---|---|---|---|---|---|
-| Actor PP/TP/EP | 2/1/1 | 2/1/1 | 2/1/1 | 2/1/1 | 2/1/4 (8 Actor GPUs) |
+| Actor TP/PP/EP | 1/2/1 | 1/2/1 | 1/2/1 | 1/2/1 | 1/2/4 (8 Actor GPUs) |
 | Rollout TP | 1 | 2 | 4 | 8 | 8 |
 | Fixed-weight raw-FP32 parity (57/57) | PASS | PASS | PASS | PASS | PASS |
 | Copy GRPO real effective updates | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
@@ -107,7 +107,7 @@ git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
 export WORK=/shared/dsv4-43l
 mkdir -p "$WORK"
-cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-2.json "$WORK/m4-3.json"
+cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-3.json "$WORK/m4-3.json"
 # Edit WORK/m4-3.json node IPs, network, path values and real ROCm GPU architecture.
 python3 models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/check.py "$WORK/m4-2.json"
 # Check site values only after replacing placeholders:
