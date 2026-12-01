@@ -18,14 +18,17 @@ collect = TOOLS["collect"]
 def fixture(directory, *, group="M4-1"):
     verifier = directory / "verifier.json"
     verifier.write_text('{"status":"PASS","test_fixture":true}')
-    pp, instances = {"M4-1": (1, 4), "M4-2": (2, 2), "M4-3": (4, 1)}[group]
+    ep, tp, pp, instances = TOOLS["LAYOUTS"][group]
     return {
         "group": group,
+        "matrix_schema_version": 4,
         "status": "PASS",
         "gpu_count": 32,
-        "actor_tp_pp_ep": [1, 4, 8],
-        "rollout_tp_pp_ep": [8, pp, 1],
+        "actor_tp_pp_ep": [1, 4, ep],
+        "rollout_tp_pp_ep": [tp, pp, 1],
         "rollout_engines": instances,
+        "actual_rank_maps": TOOLS["expected_rank_maps"](group),
+        "communicator_membership_verified": True,
         "hardware": "UNIT_TEST_ONLY",
         "numerical": {
             "effective_updates": 3,
@@ -33,6 +36,14 @@ def fixture(directory, *, group="M4-1"):
             "compared_tokens": 1000,
             "fresh_fixed_audit": True,
             "all_engines_verified": True,
+            "cross_config": {
+                "reference_group": "M4-1",
+                "reference_manifest_sha256": "e" * 64,
+                "actor_compared_tokens": 100,
+                "actor_mismatches": 0,
+                "rollout_compared_tokens": 100,
+                "rollout_mismatches": 0,
+            },
         },
         "evidence": {
             "model_sha256": "a" * 64,
@@ -64,7 +75,7 @@ class TestFullModelGPUReceiptAggregator(unittest.TestCase):
         with TemporaryDirectory() as d:
             directory = Path(d)
             rows = aggregate(directory / "missing", directory / "out")
-            self.assertEqual([row["status"] for row in rows], ["NOT_RUN"] * 3)
+            self.assertEqual([row["status"] for row in rows], ["NOT_RUN"] * 5)
             self.assertTrue(all(row["logical_output_tokens_per_second"] == "N/A" for row in rows))
             self.assertIn("N/A", (directory / "out/matrix.md").read_text())
 
@@ -73,15 +84,15 @@ class TestFullModelGPUReceiptAggregator(unittest.TestCase):
             directory = Path(d)
             input_dir = directory / "receipts"
             input_dir.mkdir()
-            for group in ("M4-1", "M4-2", "M4-3"):
+            for group in TOOLS["NAMES"]:
                 input_dir.joinpath(group.lower() + ".json").write_text(
                     json.dumps(fixture(directory, group=group))
                 )
             rows = aggregate(input_dir, directory / "out")
-            self.assertEqual([r["status"] for r in rows], ["PASS"] * 3)
+            self.assertEqual([r["status"] for r in rows], ["PASS"] * 5)
             self.assertTrue(all(r["logical_output_tokens_per_second"] == 40.0 for r in rows))
-            self.assertEqual(rows[1]["rollout_engines"], 2)
-            self.assertEqual(rows[2]["rollout_tp_pp_ep"], "8/4/1")
+            self.assertEqual(rows[1]["rollout_engines"], 8)
+            self.assertEqual(rows[2]["actor_tp_pp_ep"], "1/4/4")
             self.assertEqual(rows[0]["actor_train_seconds_per_step"], 1.5)
             self.assertEqual(rows[0]["peak_hbm_gib"], 105.5)
 
@@ -99,6 +110,27 @@ class TestFullModelGPUReceiptAggregator(unittest.TestCase):
             file.write_text(json.dumps(value))
             with self.assertRaisesRegex(ValueError, "mismatches"):
                 collect(file, "M4-1")
+
+    def test_cross_node_local_fallback_rejected(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            for group in ("M4-4", "M4-5"):
+                value = fixture(directory, group=group)
+                value["actual_rank_maps"] = TOOLS["expected_rank_maps"]("M4-1")
+                file = directory / (group.lower() + ".json")
+                file.write_text(json.dumps(value))
+                with self.assertRaisesRegex(ValueError, "actual rank maps"):
+                    collect(file, group)
+
+    def test_cross_config_mismatch_rejected(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            value = fixture(directory, group="M4-2")
+            value["numerical"]["cross_config"]["actor_mismatches"] = 1
+            file = directory / "m4-2.json"
+            file.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "cross-config actor mismatches"):
+                collect(file, "M4-2")
 
     def test_steady_state_and_evidence_are_required(self):
         with TemporaryDirectory() as d:

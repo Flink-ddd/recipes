@@ -1,16 +1,13 @@
 # DSV4 ROCm — four-node performance receipts
 
-The primary full-model comparison is M4-1, M4-2 and M4-3 with the same
-32-GPU Actor TP1/PP4/EP8 and 32 Rollout GPUs. The three Rollout layouts
-have 4, 2 and 1 logical engines respectively. **This document is an
-evidence contract, not GPU validation.**
+Matrix A includes M4-1 through M4-5; M4-1–M4-3 are required and M4-4/M4-5 optional. All use 32 GPUs per phase. See [the matrix](README.md) for TP/EP/PP and engine counts. **This document is an evidence contract, not GPU validation.**
 
 ## What to measure
 
 Keep model revision, tokenizer, original DAPO math data/reward, precision,
 seed, prompt count, response count and 1024/7168 length limits fixed.
 Collect a strict **3-effective-update** correctness run with all original
-FP32 response-token comparisons and fresh/fixed audits. Only after that,
+FP32 response-token comparisons and fresh/fixed audits. Also compare each case against the M4-1 frozen original-checkpoint reference on identical prompt/response token IDs, separately for Actor and Rollout, with positive comparison counts and zero raw FP32 bit mismatches. Record the same fixed-input/reference manifest SHA256 across cases. Only after that,
 collect a distinct **5 warmup + 20 measured GRPO step** performance run.
 
 Record the following real *phase wall-clock* totals over the same 20
@@ -32,15 +29,16 @@ and source/model/dataset/image provenance separately.
 
 ## Report input
 
-Create a directory with `m4-1.json`, `m4-2.json`, `m4-3.json`.
+Create a directory with `m4-1.json` through `m4-5.json`.
 Missing files are reported as `NOT_RUN`. To record a blocked test,
 use an explicit source like:
 
 ```json
 {
   "group": "M4-1",
+  "matrix_schema_version": 4,
   "status": "BLOCKED",
-  "reason": "MI300X Actor memory feasibility has not been verified",
+  "reason": "MI308X Actor memory feasibility has not been verified",
   "gpu_count": 32,
   "actor_tp_pp_ep": [1, 4, 8],
   "rollout_tp_pp_ep": [8, 1, 1],
@@ -48,15 +46,24 @@ use an explicit source like:
 }
 ```
 
-For a **PASS** status, the receipt must also contain these fields with
+Every receipt must use `matrix_schema_version: 4` and the exact new topology; old PP-extension receipts must not be relabelled. For a **PASS** status, capture actual ordered worker GPU maps and real communicator membership from the runtime, not copied candidate JSON. The maps must equal the selected schema-v4 profile and `communicator_membership_verified` must be true. Retain raw group/rank/RCCL logs in the independent verifier evidence. The receipt must also contain these fields with
 *measured* values, never placeholders:
 
 ```text
+actual_rank_maps.actor_stage_rank_map
+actual_rank_maps.rollout_engine_rank_map
+communicator_membership_verified
 numerical.effective_updates
 numerical.mismatches
 numerical.compared_tokens
 numerical.fresh_fixed_audit
 numerical.all_engines_verified
+numerical.cross_config.reference_group
+numerical.cross_config.reference_manifest_sha256
+numerical.cross_config.actor_compared_tokens
+numerical.cross_config.actor_mismatches
+numerical.cross_config.rollout_compared_tokens
+numerical.cross_config.rollout_mismatches
 
 evidence.model_sha256
 evidence.dataset_sha256
@@ -94,7 +101,7 @@ python3 models/deepseek-v4/rocm/full-43l-no-dp/aggregate_performance.py \
 
 Outputs: `matrix.csv`, `matrix.json`, `matrix.md` with explicit
 status, original layout, real throughput, step times, mismatch count,
-and peak HBM. Incomplete claims fail or remain `NOT_RUN/N/A`.
+and peak HBM. Incomplete claims fail or remain `NOT_RUN/N/A`. Cross-configuration PASS requires the same reference manifest and original model/dataset digests as an accepted M4-1. All three required rows must PASS for delivery; optional rows may remain NOT_RUN.
 
 Publish matched native verl results **separately**, including exact
 hardware, precision and source differences. The tool does not invent

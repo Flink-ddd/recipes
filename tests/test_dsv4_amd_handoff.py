@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BOOK = ROOT / "models/deepseek-v4/rocm/full-43l-no-dp"
 SCRIPT = BOOK / "amd_preflight.sh"
-CASES = ("M2-1", "M2-2", "M2-3", "M4-1", "M4-2", "M4-3")
+CASES = ("M2-1", "M2-2", "M2-3", "M4-1", "M4-2", "M4-3", "M4-4", "M4-5")
 
 
 def invoke(work, profile, *, strict=False, arch="gfx942"):
@@ -29,7 +29,7 @@ def invoke(work, profile, *, strict=False, arch="gfx942"):
 
 
 class TestAMDRecipeHandoff(unittest.TestCase):
-    def test_all_six_candidates_are_cpu_only(self):
+    def test_all_eight_candidates_are_cpu_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             for profile in CASES:

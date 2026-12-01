@@ -1,13 +1,13 @@
 {
-  "schema_version": 2,
-  "family": "dsv4-full-43l-rocm-actor-ep8-v2",
+  "schema_version": 4,
+  "family": "dsv4-full-43l-rocm-matrix-a-v4",
   "name": "M4-1",
   "scope": "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED",
   "hardware": {
     "nodes": 4,
     "gpus_per_node": 8,
     "architecture": "VERIFY_GFX942_OR_GFX950",
-    "model": "MI300X_OR_MI355X_AS_ALLOCATED"
+    "model": "MI308X_OR_MI300X_OR_MI355X_AS_ALLOCATED"
   },
   "model": {
     "name": "DeepSeek-V4-Flash",
@@ -98,6 +98,144 @@
           7
         ]
       }
+    ],
+    "stage_rank_map": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          0,
+          6
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          6
+        ],
+        [
+          1,
+          7
+        ]
+      ],
+      [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          2,
+          7
+        ]
+      ],
+      [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          6
+        ],
+        [
+          3,
+          7
+        ]
+      ]
     ]
   },
   "rollout": {
@@ -163,7 +301,145 @@
         ]
       }
     ],
-    "instances": 4
+    "instances": 4,
+    "engine_rank_map": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          0,
+          6
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          6
+        ],
+        [
+          1,
+          7
+        ]
+      ],
+      [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          2,
+          6
+        ],
+        [
+          2,
+          7
+        ]
+      ],
+      [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          3,
+          6
+        ],
+        [
+          3,
+          7
+        ]
+      ]
+    ]
   },
   "grpo": {
     "train_batch_prompts": 8,
@@ -185,7 +461,7 @@
     "shared_work_dir": "REPLACE_SHARED_WORK_DIR",
     "rdma": "VERIFY_WITH_CLUSTER_ADMIN"
   },
-  "notes": "Four independent node-local TP8 rollout engines; upstream topology-aligned throughput reference. Actor is TP1/PP4/EP8 on all 32 GPUs, with standard Megatron dense-rank replication; no MI300X full-model execution or bitwise acceptance claimed.",
+  "notes": "verl-aligned full-model multi-node reference. Candidate only; no GPU acceptance claimed.",
   "gates": [
     "FULL_43L_MODEL_ASSETS_HASHED",
     "REAL_NODE_GPU_ALLOCATION_VERIFIED",
@@ -198,7 +474,9 @@
     "BITWISE_RAW_FP32_ZERO_MISMATCH",
     "POST_UPDATE_FRESH_FIXED_AUDIT_PASS",
     "PERFORMANCE_WARMUP_AND_STEADY_STATE_MEASURED",
-    "OFFLINE_WANDB_ZIP"
+    "OFFLINE_WANDB_ZIP",
+    "FROZEN_M4_1_CROSS_CONFIG_ACTOR_AND_ROLLOUT_ZERO_MISMATCH",
+    "ACTUAL_RANK_MAP_AND_COMMUNICATOR_MEMBERSHIP_VERIFIED"
   ],
   "benchmark": {
     "status": "NOT_RUN",
@@ -216,5 +494,6 @@
       "peak_gpu_hbm_gib",
       "inter_node_communication_seconds_per_step"
     ]
-  }
+  },
+  "priority": "REQUIRED"
 }

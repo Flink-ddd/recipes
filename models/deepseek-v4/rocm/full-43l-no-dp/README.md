@@ -1,67 +1,36 @@
 # DeepSeek V4 Flash — full 43-layer ROCm performance and consistency Recipe
 
-**Status: candidate planning + CPU-only contracts. Four-node MI300X GPU training, performance and strict numerical acceptance are NOT RUN.**
+**Status: candidate planning + CPU-only contracts. Four-node MI308X GPU training, performance and strict numerical acceptance are NOT RUN.**
 
 **AMD handoff:** [AMD-RUNBOOK.md](AMD-RUNBOOK.md) defines the environment, original checkpoint and DAPO files, source/image pins, functional baseline, full-model memory check, workload stages, performance report and submission requirements. [amd_preflight.sh](amd_preflight.sh) validates topology and prints a Docker build plan only.
 
-The original full-model project remains in the historical directory `full-43l-no-dp` for stable links. The new 32-GPU Actor EP8 matrix intentionally follows the **verl-like training allocation** and must not be represented as a four-rank or replica-free Actor.
+The original full-model project remains in the historical directory `full-43l-no-dp` for stable links. The 32-GPU Actor EP8/EP4 matrix intentionally follows the **verl-like training allocation** and must not be represented as a four-rank or replica-free Actor.
 
-## Current AMD milestone — Matrix A required, Matrix B deferred
+## Matrix A — four-node flexible parallelism and performance
 
-**P0 — current AMD delivery:** qualify **M4-1**, the verl-aligned full-model 32-GPU baseline, with original 43-layer DAPO GRPO, three effective optimizer updates, independent Actor/Rollout raw-FP32 Zero Mismatch, full weight-version/fresh-fixed audits and measured performance. **P1 — Matrix A extension:** M4-2 and M4-3 after the baseline, subject to their own PP2/PP4 integration and GPU qualification. They do **not** block the first M4-1 milestone.
+| Group | Priority | Actor TP/PP/EP | Rollout TP/PP/EP | Engines | GPUs per phase | Validation focus |
+|---|---|---|---|---:|---:|---|
+| [M4-1](topology-matrix/configs/m4-1.json) | Required | 1/4/8 | 8/1/1 | 4 | 32 | verl-aligned full-model multi-node reference |
+| [M4-2](topology-matrix/configs/m4-2.json) | Required | 1/4/8 | 4/1/1 | 8 | 32 | Rollout TP4 vs TP8; two independent TP4 engines per node |
+| [M4-3](topology-matrix/configs/m4-3.json) | Required | 1/4/4 | 8/1/1 | 4 | 32 | Actor EP4 vs EP8; two expert replicas per stage |
+| [M4-4](topology-matrix/configs/m4-4.json) | Optional | 1/4/8 | 8/1/1 | 4 | 32 | Cross-node Rollout TP8 (4+4) |
+| [M4-5](topology-matrix/configs/m4-5.json) | Optional | 1/4/8 | 8/1/1 | 4 | 32 | Cross-node Actor EP8 (4+4) |
 
-**Matrix B (C1–C5) is optional Phase 2, NOT required for the current AMD delivery.** No EP4/TP4 implementation, C-case execution, additional Bitwise sweeps or Matrix B result artifacts are needed to accept the Matrix A P0 milestone. Matrix B may remain `NOT_RUN` without causing a current-delivery failure. All strict numerical, effective-update and performance requirements **still apply** to any Matrix A case being reported as `PASS`.
+**Required delivery: M4-1, M4-2 and M4-3 must all PASS.** M4-1 is the first bring-up milestone, not the complete delivery. M4-4 and M4-5 are optional cross-node TP/EP extensions; they may remain `NOT_RUN` without blocking delivery. A required case that is capacity- or implementation-blocked remains incomplete, not waived. All five are candidate configurations, not validated launchers.
 
-## Four-node primary performance matrix — 4 × 8 MI300X
+Actor TP1/PP4, ETP1, CP1 and the original 11/11/11/10 layer split remain fixed. All 32 GPUs are used in each phase, sequentially. M4-2 changes Rollout TP to 4 (two independent full-model engines per node, local GPUs 0–3 and 4–7); M4-3 changes Actor EP to 4 (two expert groups per stage, expert DP2, dense DP8). Rollout EP1 throughout. M4-4/M4-5 retain M4-1 TP/EP/PP sizes and four engines, changing only the intended physical placement of Rollout TP or Actor EP respectively. In M4-1–M4-3, TP and EP groups are node-local; Actor PP4 already spans nodes. All five use Rollout PP1. Equal GPU allocation does not guarantee equal memory, concurrency or throughput.
 
-**Actor common to all three:** Megatron-LM + RL-Kernel, TP1/PP4/EP8 (32 GPUs), ETP1, CP1, original 43-layer split `11/11/11/10`. Each node has eight EP ranks belonging to its Pipeline Stage. The rank layout contains ordinary replicated non-expert weights under Megatron semantics; its numeric and memory effects are part of real GPU qualification.
+**Physical rank contract:** Each ordered `[node, local_gpu]` pair in `actor.stage_rank_map` is a dense-DP rank within the named PP stage (outer index 0–3); EP8 uses all eight ranks, EP4 uses two ordered groups of four (expert DP2). Each ordered pair in `rollout.engine_rank_map` is a TP rank within its engine (outer index). M4-4 maps engines 0/1 to nodes 0+1 and 2/3 to nodes 2+3; each uses four local GPUs per node (0–3 for the first engine of a pair, 4–7 for the second). M4-5 uses the same 4+4 pattern for Actor stages 0/1 and 2/3, while Rollout remains node-local. Logical Megatron ranks can be assigned stage-major (global rank = stage × 8 + dense-DP rank) only after verifying the actual process-group rank order. EP4 group ordering must also be confirmed. M4-5 can change PP and dense-DP communication routes alongside EP; do not attribute all performance effects to EP alone. The runtime must honor the explicit maps, capture actual ordered worker/rank/GPU and TP/EP/PP/DP communicator membership, and verify inter-node RCCL traffic. CPU geometry checks are not runtime placement evidence. Record the actual maps in the report; a node-local fallback cannot pass M4-4/M4-5. These cases test two-node groups across a four-node job, not a single TP/EP communicator spanning all four nodes.
 
-**Rollout common to all three:** vLLM + RL-Kernel, node-local TP8, EP1, 32 GPUs in the Rollout phase. Actor and Rollout reuse the same physical devices **sequentially**. Unlike Actor, Rollout changes engine count and Pipeline depth:
+**Capacity gates:** TP4 must fit the entire 43-layer checkpoint, KV cache and workspace per four-GPU engine; EP4 duplicates expert weights/optimizer ownership relative to EP8 and must fit HBM/host memory with actual offload. Record `BLOCKED` with evidence if either fails; do not silently change precision, reduce layers, or substitute PP. MI308X is the planned target; MI300X/MI355X runs are separately identified and not interchangeable.
 
-| Group | Actor TP/PP/EP | Actor GPUs | Rollout TP/PP/EP | Engines | Rollout GPUs | Experiment |
-|---|---|---:|---|---:|---:|---|
-| [M4-1](topology-matrix/configs/m4-1.json) | 1/4/8 | 32 | 8/1/1 | 4 | 32 | Four local TP8 engines; verl-style throughput baseline |
-| [M4-2](topology-matrix/configs/m4-2.json) | 1/4/8 | 32 | 8/2/1 | 2 | 32 | Two PP2 pipelines across node pairs; latency/communication study |
-| [M4-3](topology-matrix/configs/m4-3.json) | 1/4/8 | 32 | 8/4/1 | 1 | 32 | One PP4 pipeline across four nodes; full-depth cross-node staging |
+**Two independent bitwise gates:** (1) each case's Actor vs every Rollout engine, over identical valid response-token IDs and policy version, with zero raw finite FP32 logprob bit mismatches; (2) each case vs M4-1 on the same frozen original checkpoint, tokenizer, prompt and response-token IDs, precision and routing contract. Compare Actor-to-Actor and Rollout-to-reference independently; record separate positive compared-token counts and zero mismatches for both. M4-1 establishes the fixed-token reference; compare its engines against that reference too. Independent training trajectories need not be bitwise identical; do not compare different sampled sequences or changed policy weights across cases. Each accepted case also requires three effective native DAPO GRPO updates, all engine/stage readbacks and fresh/fixed audits, then five warmup + twenty measured steps. Use a matched same-hardware native verl baseline for performance; M4-1 matches its physical topology, not necessarily its arithmetic. A separately labelled 100-step long-run is recommended after qualification, with per-step independent bitwise checks; it is not a full dataset epoch by default.
 
-M4-1 runs one independent full-model TP8 engine per node; M4-2 runs one engine on nodes 0–1 and one on nodes 2–3; M4-3 runs one four-stage model across nodes 0–3. All use the **same Actor configuration** to isolate Rollout throughput/latency and cross-node communication. An engine is not a Pipeline Stage, and four node-local engines must never be relabelled as one TP8/PP4 model.
-
-**Recommended qualification order: M4-1 → M4-2 → M4-3.** Confirm the upstream-style baseline first, then add PP2 and PP4 complexity. The upstream four-node [verl script](https://github.com/verl-project/verl/blob/main/examples/grpo_trainer/run_deepseek_v4_flash_megatron_rocm.sh) uses Actor TP1/PP4/EP8 on 32 **MI355X** GPUs and four local TP8 Rollout engines. It is a functional reference, **not a bitwise PASS** on MI300X. Real GPU memory feasibility, source compatibility and performance require new receipts.
+Schema v4 replaces earlier PP-extension candidates. Previous Rollout PP2/PP4 experiments are outside Matrix A; do not relabel old receipts.
 
 ## Numeric acceptance and realistic performance comparison
 
-Use original **DeepSeek-V4-Flash 43 layers** and original **DAPO-Math-17k mathematics rewards**. Match seed, prompts, temperature, checkpoint, precision, input/output lengths and logical generated token counts in every M4 comparison. Never substitute truncated seven-layer Copy/LCC evidence or fabricated rewards.
-
-1. **Capacity and infrastructure:** Confirm all 32 MI300X ranks can load the complete checkpoint using the chosen expert sharding, optimizer/parameter offload, activation recompute, real RCCL and all original expert/indexer/attention kernels. Record peak GPU/host memory.
-2. **Correctness smoke:** Perform native math generation, independent Actor/Rollout raw-FP32 logprobs and stage/engine readback. All engines must receive the same policy version. Smoke is not an accepted training run.
-3. **Formal strict acceptance:** 8 prompts × 16 responses, prompt cap 1024, response cap 7168; **three effective GRPO updates** with nonzero advantages, finite gradients/loss, changing weights, version v0–v3 and fresh/fixed post-update audits. Every generated token must have **zero bit mismatches**.
-4. **Steady-state performance:** After correctness, run five warmup steps and twenty measured steps separately, recording useful logical tokens/s, per-engine and total Rollout throughput, Actor Logprob/Train seconds, E2E seconds/step, peak HBM, weight sync/reload/audit, inter-node RCCL time and communication volume.
-5. **Baseline comparison:** Run the actual upstream verl script with matched model/precision/load on the same hardware (where supported) and report relative performance with explicit non-equivalent configurations; never call differing MI300X/MI355X values a same-hardware speedup.
-
-[Performance and report contract](PERFORMANCE.md) requires `matrix.csv`, `matrix.json`, raw receipts, source/data/image checksums, timing diagrams, W&B Offline ZIP and a terminal status per group. No speedup, throughput or numerical success should be filled in until measured.
-
-## Matrix B — full-model TP/EP numerical consistency sweep (optional Phase 2; out of current AMD scope)
-
-Matrix A above is the **primary 32-GPU performance study**: the Actor remains TP1/PP4/EP8 and four-node Rollout deployments vary Pipeline depth and engine count. Matrix B instead asks whether the **same original model and fixed response token IDs** retain strict numerical agreement as Actor expert sharding or Rollout Tensor/Pipeline partitioning changes.
-
-| Case | Actor TP/PP/EP | Actor active GPUs | Rollout TP/PP/EP | Rollout active GPUs (one engine) | One controlled question |
-|---|---|---:|---|---:|---|
-| **C1** | 1/4/8 | 32 | 8/1/1 | 8 | Canonical node-local TP8 scoring reference (one M4-1 engine) |
-| **C2** | 1/4/4 | 32 | 8/1/1 | 8 | Does EP4 change routing, expert GEMM and aggregation bits versus EP8? |
-| **C3** | 1/4/8 | 32 | 4/1/1 | 4 | Does TP4 change Tensor sharding, arithmetic or reductions versus TP8? |
-| **C4** | 1/4/8 | 32 | 4/2/1 | 8 | Does TP4 plus two cross-node Pipeline stages preserve the full model? |
-| **C5** | 1/4/8 | 32 | 8/2/1 | 16 | Does TP8 plus two Pipeline stages preserve strict scoring? |
-
-All five are **candidate experiments only**: no C1–C5 execution configuration, GPU capacity or Bitwise result is currently certified. They must not be passed directly into the existing M4 JSON checker. The Actor TP stays at 1. C2 retains 32 physical Actor GPUs: each PP Stage still has eight ranks, but EP4 forms **two expert groups per Stage**, unlike EP8. Expert-weight replication and communication therefore change, and a real memory/optimizer/routing audit is required. C3/C4 may not fit the original model in MI300X HBM. Mark `CAPACITY_BLOCKED` or `IMPLEMENTATION_BLOCKED` with measured evidence rather than substituting a truncated checkpoint or an unsupported kernel.
-
-### Distinguish two different numerical comparisons
-
-1. **Actor versus Rollout (within each case):** independently calculate original finite FP32 logprobs for every valid token of the **same response-token sequence and original policy version**. Exact word-by-word equality is the acceptance target; no `allclose` shortcut.
-2. **Cross-configuration (C2–C5 versus C1):** freeze original weights, prompt IDs, generated response token IDs, tokenizer and sampling inputs. Compare independent logprobs on **identical tokens** across the configurations. Report this mismatch count separately: passing Actor/Rollout parity in C2 does *not* imply C2 equals C1 bitwise.
-
-When full-model execution is feasible, each accepted case also needs three effective DAPO mathematical GRPO updates, nonzero advantages, correct v0–v3 policy versions, real parameter changes, full readback and fresh/fixed post-update audits. Preserve kernel/ROCm/source hashes, exact first-divergence trace, model/data SHA256 and a clear `PASS`, `FAIL`, `BLOCKED` or `NOT_RUN` status. Different active GPU counts mean **C1–C5 are numerical sensitivity tests, not same-cost performance arms**. The M4 matrix remains the source for matched 32-GPU throughput and E2E time comparisons.
-
-**Future Phase 2 action only (not a current AMD requirement):** if Matrix B is separately approved, first qualify C1 using one of the actual M4-1 engines; add C2/C3 only after MI300X capacity and implementation gates pass, then C4/C5 for stage-mapping effects. Stage and expert configuration support requires separate RL-Kernel/verl PRs and fresh real-GPU verification. See [AMD Runbook](AMD-RUNBOOK.md#numerical-consistency-sweep-matrix-b).
+Use original 43-layer DeepSeek-V4-Flash and native DAPO-Math-17k math rewards. Match checkpoint, precision, seed, batch, temperature, prompt and response caps. Formal acceptance: 8 prompts × 16 responses, 1024/7168 caps, three effective updates with nonzero advantages, finite gradients/loss, changing weights and v0–v3 policy versions. Record independent per-engine/stage raw FP32 results and fixed-token cross-configuration comparisons. Then run five warmups and twenty measured steps with per-step logprobs, reward, loss, Actor/Rollout/sync/RCCL timings, useful tokens/s and peak HBM. See [PERFORMANCE.md](PERFORMANCE.md) and [AMD-RUNBOOK.md](AMD-RUNBOOK.md). No speedup or numerical PASS until measured.
 
 ## Two-node and special topology diagnostics
 
@@ -71,9 +40,9 @@ Earlier PP-only [M1/M2/M3 candidates](configs/) are also separate CPU-only stage
 
 ## Current implementation blockers
 
-- Strict Actor TP1/PP4/**EP8** and complete full-model expert/optimizer behavior need the actual AMD build and GPU qualification, including MI300X memory and offload feasibility.
-- Multi-engine vLLM Rollout weight synchronization, **all engine receipts**, and independent raw-FP32 verification need explicit implementation. Four TP8 engines are not automatically identical just because their configs match.
-- RL-Kernel's strict Rollout adapter does not currently support combined **TP8/PP2 or TP8/PP4**. Rank mapping, stage-local loading, RCCL ordering and safe phase handoff require RL-Kernel/verl PRs.
+- Strict Actor TP1/PP4/**EP8/EP4** and complete full-model expert/optimizer behavior need the actual AMD build and GPU qualification, including MI308X memory and offload feasibility.
+- Multi-engine vLLM Rollout weight synchronization, **all engine receipts**, and independent raw-FP32 verification need explicit implementation. Four TP8 or eight TP4 engines are not automatically identical just because their configs match.
+- Cross-node Rollout TP8 and Actor EP8 require explicit distributed rank placement, verified communicator membership, stage-local loading, RCCL ordering and safe phase handoff. Rollout PP2/PP4 is outside this Matrix A.
 - The old strict trainer still has two-Stage assumptions; generalize stage and engine topology, complete checkpoint readback, fixed/fresh audits and accurate GPU timing before acceptance.
 - Every proposed profile retains `CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED`; passing topology validation is **not** authorization to run a fabricated GRPO command or claim GPU PASS.
 
@@ -81,7 +50,7 @@ Preserve the original mathematical reward, bitwise equality and all independent 
 
 ## CPU preflight and Docker environment preparation
 
-**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The preflight commands are CPU-only and do not launch GPU training; the later Docker build is an explicit optional preparation step. AMD should use the runbook's M4-1 baseline example, actual site variables and `gfx942` for MI300X.
+**Operational sequence:** see [AMD-RUNBOOK.md](AMD-RUNBOOK.md). The preflight commands are CPU-only and do not launch GPU training; the later Docker build is an explicit optional preparation step. AMD should use the runbook's M4-1 baseline example, actual site variables and `gfx942` for MI308X/MI300X.
 
 Use the linked M4 and M2 files in [topology-matrix/configs](topology-matrix/configs/). With installed Git, Docker and Python on the AMD head node, clone `recipes:main`, copy one JSON to an actual writable shared work directory, fill node IPs, model path, Parquet, network interface/actual GPU architecture and confirmed RDMA status.
 
@@ -90,7 +59,7 @@ git clone --branch main https://github.com/RL-Align/recipes.git
 cd recipes
 export WORK=/shared/dsv4-43l
 export PROFILE=M4-1
-export GPU_ARCH=gfx942                  # MI300X
+export GPU_ARCH=gfx942                  # MI308X / MI300X
 mkdir -p "$WORK"
 cp models/deepseek-v4/rocm/full-43l-no-dp/topology-matrix/configs/m4-1.json "$WORK/m4-1.json"
 # First run the CPU-only candidate check and Docker build dry-run:
