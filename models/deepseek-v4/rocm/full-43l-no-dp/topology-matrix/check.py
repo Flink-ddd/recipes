@@ -26,17 +26,20 @@ KNOWN_BLOCKERS = [
 ]
 
 
-# Full-model, 32-GPU EP8 Actor matrix. The M2-1..M2-3 diagnostic geometry
+# Full-model, 32-GPU unified TP/EP/PP matrix. The M2-1..M2-3 diagnostic geometry
 # remains on its original schema; neither set is a runnable GPU launcher.
+# actor_ep, rollout_tp, rollout_pp, engines, layer split
 M4_LAYOUTS = {
-    "M4-1": (1, 4, [43]),
-    "M4-2": (2, 2, [22, 21]),
-    "M4-3": (4, 1, [11, 11, 11, 10]),
+    "M4-1": (8, 8, 1, 4, [43]),
+    "M4-2": (8, 4, 1, 8, [43]),
+    "M4-3": (4, 8, 1, 4, [43]),
+    "M4-4": (8, 8, 2, 2, [22, 21]),
+    "M4-5": (8, 8, 4, 1, [11, 11, 11, 10]),
 }
 M4_BLOCKERS = [
-    "Actor TP1/PP4/EP8 on 32 GPUs must be adapted and memory-qualified on actual MI300X.",
+    "Actor TP1/PP4/EP8 or EP4 on 32 GPUs must be adapted and memory-qualified on actual MI308X.",
     "Full-model strict Actor/Rollout calculations and original expert routing remain GPU-unverified.",
-    "Multiple rollout engines or combined TP8/PP2/PP4 need real distributed execution and readback.",
+    "Multiple TP4/TP8 rollout engines or combined TP8/PP2/PP4 need real distributed execution and readback.",
     "All rollout engines must independently match actor raw-FP32 logprobs at each weight version.",
     "RCCL, staged weight synchronization, optimizer continuity and throughput remain unqualified.",
     "CPU preflight is never proof of full-model math training, bitwise equality or performance.",
@@ -46,10 +49,13 @@ M4_BLOCKERS = [
 def validate_m4(c, *, require_site=False):
     name = c.get("name")
     if name not in M4_LAYOUTS:
-        raise ValueError("expected M4-1, M4-2 or M4-3")
-    rollout_pp, instances, expected_split = M4_LAYOUTS[name]
-    if c.get("schema_version") != 2 or c.get("family") != "dsv4-full-43l-rocm-actor-ep8-v2":
-        raise ValueError("M4 32-GPU EP8 configurations must use schema v2")
+        raise ValueError("expected M4-1 through M4-5")
+    actor_ep, rollout_tp, rollout_pp, instances, expected_split = M4_LAYOUTS[name]
+    priority = "REQUIRED" if name in ("M4-1", "M4-2", "M4-3") else "OPTIONAL"
+    if c.get("priority") != priority:
+        raise ValueError("incorrect Matrix A priority")
+    if c.get("schema_version") != 3 or c.get("family") != "dsv4-full-43l-rocm-matrix-a-v3":
+        raise ValueError("M4 unified configurations must use schema v3")
     if c.get("scope") != "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED":
         raise ValueError("M4 scope must remain unvalidated until GPU acceptance")
 
@@ -64,8 +70,8 @@ def validate_m4(c, *, require_site=False):
         raise ValueError("require original mathematics prompts and reward")
 
     actor, rollout = c["actor"], c["rollout"]
-    actor_fields = dict(tp=1, pp=4, ep=8, etp=1, cp=1, dense_dp=8, expert_dp=1)
-    rollout_fields = dict(tp=8, pp=rollout_pp, ep=1, cp=1, dp=1, instances=instances)
+    actor_fields = dict(tp=1, pp=4, ep=actor_ep, etp=1, cp=1, dense_dp=8, expert_dp=8 // actor_ep)
+    rollout_fields = dict(tp=rollout_tp, pp=rollout_pp, ep=1, cp=1, dp=1, instances=instances)
     for role, config, fields in (("actor", actor, actor_fields), ("rollout", rollout, rollout_fields)):
         for key, value in fields.items():
             if type(config.get(key)) is not int or config[key] != value:
@@ -106,7 +112,7 @@ def validate_m4(c, *, require_site=False):
         or grpo.get("effective_updates") != 3
         or grpo.get("kl_loss") is not False
     ):
-        raise ValueError("M4 formal math workloads must be matched across all three profiles")
+        raise ValueError("M4 formal math workloads must be matched across all five profiles")
     bench = c.get("benchmark", {})
     if (
         bench.get("status") != "NOT_RUN"
@@ -158,9 +164,12 @@ def validate_m4(c, *, require_site=False):
         "peak_active_gpus": 32,
         "actor_tp": 1,
         "actor_pp": 4,
-        "actor_ep": 8,
+        "actor_ep": actor_ep,
+        "actor_expert_replication_factor": 8 // actor_ep,
+        "matrix_schema_version": 3,
+        "priority": priority,
         "actor_dense_replication_factor": 8,
-        "rollout_tp": 8,
+        "rollout_tp": rollout_tp,
         "rollout_pp": rollout_pp,
         "rollout_engines": instances,
         "rollout_stage_split": expected_split,

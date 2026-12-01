@@ -1,13 +1,13 @@
 {
-  "schema_version": 2,
-  "family": "dsv4-full-43l-rocm-actor-ep8-v2",
+  "schema_version": 3,
+  "family": "dsv4-full-43l-rocm-matrix-a-v3",
   "name": "M4-1",
   "scope": "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED",
   "hardware": {
     "nodes": 4,
     "gpus_per_node": 8,
     "architecture": "VERIFY_GFX942_OR_GFX950",
-    "model": "MI300X_OR_MI355X_AS_ALLOCATED"
+    "model": "MI308X_OR_MI300X_OR_MI355X_AS_ALLOCATED"
   },
   "model": {
     "name": "DeepSeek-V4-Flash",
@@ -185,7 +185,7 @@
     "shared_work_dir": "REPLACE_SHARED_WORK_DIR",
     "rdma": "VERIFY_WITH_CLUSTER_ADMIN"
   },
-  "notes": "Four independent node-local TP8 rollout engines; upstream topology-aligned throughput reference. Actor is TP1/PP4/EP8 on all 32 GPUs, with standard Megatron dense-rank replication; no MI300X full-model execution or bitwise acceptance claimed.",
+  "notes": "verl-aligned full-model multi-node reference. Candidate only; no GPU acceptance claimed.",
   "gates": [
     "FULL_43L_MODEL_ASSETS_HASHED",
     "REAL_NODE_GPU_ALLOCATION_VERIFIED",
@@ -198,7 +198,8 @@
     "BITWISE_RAW_FP32_ZERO_MISMATCH",
     "POST_UPDATE_FRESH_FIXED_AUDIT_PASS",
     "PERFORMANCE_WARMUP_AND_STEADY_STATE_MEASURED",
-    "OFFLINE_WANDB_ZIP"
+    "OFFLINE_WANDB_ZIP",
+    "FROZEN_M4_1_CROSS_CONFIG_ACTOR_AND_ROLLOUT_ZERO_MISMATCH"
   ],
   "benchmark": {
     "status": "NOT_RUN",
@@ -216,5 +217,6 @@
       "peak_gpu_hbm_gib",
       "inter_node_communication_seconds_per_step"
     ]
-  }
+  },
+  "priority": "REQUIRED"
 }

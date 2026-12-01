@@ -13,10 +13,18 @@ import json
 import math
 from pathlib import Path
 
-NAMES = ("M4-1", "M4-2", "M4-3")
-LAYOUTS = {"M4-1": (1, 4), "M4-2": (2, 2), "M4-3": (4, 1)}
+NAMES = ("M4-1", "M4-2", "M4-3", "M4-4", "M4-5")
+# actor EP, rollout TP, rollout PP, engine count
+LAYOUTS = {
+    "M4-1": (8, 8, 1, 4),
+    "M4-2": (8, 4, 1, 8),
+    "M4-3": (4, 8, 1, 4),
+    "M4-4": (8, 8, 2, 2),
+    "M4-5": (8, 8, 4, 1),
+}
 COLUMNS = (
     "group",
+    "priority",
     "status",
     "actor_tp_pp_ep",
     "actor_gpus",
@@ -26,6 +34,13 @@ COLUMNS = (
     "effective_updates",
     "compared_tokens",
     "mismatches",
+    "cross_config_actor_compared_tokens",
+    "cross_config_actor_mismatches",
+    "cross_config_rollout_compared_tokens",
+    "cross_config_rollout_mismatches",
+    "reference_manifest_sha256",
+    "model_sha256",
+    "dataset_sha256",
     "benchmark_steps",
     "logical_output_tokens_per_second",
     "end_to_end_seconds_per_step",
@@ -67,14 +82,15 @@ def sha256_file(path):
 
 
 def empty(name):
-    pp, engines = LAYOUTS[name]
+    ep, tp, pp, engines = LAYOUTS[name]
     row = dict.fromkeys(COLUMNS, "N/A")
     row.update(
         group=name,
         status="NOT_RUN",
-        actor_tp_pp_ep="1/4/8",
+        priority="REQUIRED" if name in NAMES[:3] else "OPTIONAL",
+        actor_tp_pp_ep=f"1/4/{ep}",
         actor_gpus=32,
-        rollout_tp_pp_ep=f"8/{pp}/1",
+        rollout_tp_pp_ep=f"{tp}/{pp}/1",
         rollout_engines=engines,
         rollout_gpus=32,
         reason="no accepted AMD receipt provided",
@@ -85,9 +101,10 @@ def empty(name):
 def collect(path, name):
     data = json.loads(Path(path).read_text())
     require(data.get("group") == name, f"{path}: group does not match {name}")
-    pp, engines = LAYOUTS[name]
-    require(data.get("actor_tp_pp_ep") == [1, 4, 8], f"{name}: Actor topology differs")
-    require(data.get("rollout_tp_pp_ep") == [8, pp, 1], f"{name}: Rollout topology differs")
+    ep, tp, pp, engines = LAYOUTS[name]
+    require(data.get("matrix_schema_version") == 3, f"{name}: require matrix schema v3")
+    require(data.get("actor_tp_pp_ep") == [1, 4, ep], f"{name}: Actor topology differs")
+    require(data.get("rollout_tp_pp_ep") == [tp, pp, 1], f"{name}: Rollout topology differs")
     require(data.get("rollout_engines") == engines, f"{name}: Rollout engine count differs")
     require(data.get("gpu_count") == 32, f"{name}: all 32 physical GPUs are required")
     status = data.get("status")
@@ -108,6 +125,15 @@ def collect(path, name):
         type(numerical.get("compared_tokens")) is int and numerical["compared_tokens"] > 0,
         f"{name}: compared response-token count required",
     )
+    cross = numerical.get("cross_config") or {}
+    require(cross.get("reference_group") == "M4-1", f"{name}: missing M4-1 reference")
+    manifest = cross.get("reference_manifest_sha256")
+    require(isinstance(manifest, str) and len(manifest) == 64 and all(c in "0123456789abcdef" for c in manifest), f"{name}: invalid reference manifest digest")
+    for role in ("actor", "rollout"):
+        count = cross.get(f"{role}_compared_tokens")
+        require(type(count) is int and count > 0, f"{name}: missing cross-config {role} tokens")
+        mismatches = cross.get(f"{role}_mismatches")
+        require(type(mismatches) is int and mismatches == 0, f"{name}: cross-config {role} mismatches")
     evidence = data.get("evidence") or {}
     for field in ("model_sha256", "dataset_sha256", "image_digest", "recipe_commit"):
         value = evidence.get(field)
@@ -146,6 +172,13 @@ def collect(path, name):
         effective_updates=3,
         compared_tokens=numerical["compared_tokens"],
         mismatches=0,
+        cross_config_actor_compared_tokens=cross['actor_compared_tokens'],
+        cross_config_actor_mismatches=0,
+        cross_config_rollout_compared_tokens=cross['rollout_compared_tokens'],
+        cross_config_rollout_mismatches=0,
+        reference_manifest_sha256=manifest,
+        model_sha256=evidence['model_sha256'],
+        dataset_sha256=evidence['dataset_sha256'],
         benchmark_steps=20,
         logical_output_tokens_per_second=round(
             bench["logical_output_tokens"] / bench["measured_wall_seconds"], 3
@@ -168,6 +201,12 @@ def run(directory, output):
     for group in NAMES:
         path = directory / f"{group.lower()}.json"
         records.append(collect(path, group) if path.is_file() else empty(group))
+    reference = records[0]
+    for row in records[1:]:
+        if row["status"] == "PASS":
+            require(reference["status"] == "PASS", f"{row['group']}: accepted M4-1 reference required")
+            for key in ("reference_manifest_sha256", "model_sha256", "dataset_sha256"):
+                require(row[key] == reference[key], f"{row['group']}: reference {key} differs")
     with (output / "matrix.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=COLUMNS)
         writer.writeheader()
@@ -176,20 +215,21 @@ def run(directory, output):
     md = [
         "# DSV4 ROCm four-node consistency and performance",
         "",
-        "Measured 32-GPU Actor TP1/PP4/EP8 matrix. N/A means no accepted real GPU receipt.",
+        "32-GPU Matrix A: required M4-1–M4-3; optional M4-4/M4-5. N/A means no accepted GPU receipt.",
         "",
-        "| Group | Status | Rollout | Engines | Mismatches | Tokens/s | E2E s/step | Peak HBM GiB |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Group | Priority | Status | Actor | Rollout | Engines | Mismatches | Cross Actor | Cross Rollout | Tokens/s | E2E s/step | Peak HBM GiB |",
+        "| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in records:
         md.append(
-            f"| {r['group']} | {r['status']} | {r['rollout_tp_pp_ep']} | {r['rollout_engines']}"
-            f" | {r['mismatches']} | {r['logical_output_tokens_per_second']}"
+            f"| {r['group']} | {r['priority']} | {r['status']} | {r['actor_tp_pp_ep']} | {r['rollout_tp_pp_ep']} | {r['rollout_engines']}"
+            f" | {r['mismatches']} | {r['cross_config_actor_mismatches']} | {r['cross_config_rollout_mismatches']} | {r['logical_output_tokens_per_second']}"
             f" | {r['end_to_end_seconds_per_step']} | {r['peak_hbm_gib']} |"
         )
     md.extend(
         [
             "",
+            "Required delivery: " + ("PASS" if all(r["status"] == "PASS" for r in records[:3]) else "INCOMPLETE"),
             "Only independently verified full-model PASS records publish throughput metrics.",
             "No native verl speedup is inferred without a matched baseline on the same hardware.",
             "",

@@ -9,8 +9,8 @@ Usage:
     bash models/deepseek-v4/rocm/full-43l-no-dp/amd_preflight.sh [--check-site]
 
 WORK         Absolute work path outside this git checkout (required).
-PROFILE      M2-1/M2-2/M2-3/M4-1/M4-2/M4-3 (default M4-1).
-GPU_ARCH     gfx942 for MI300X or gfx950 on matching hardware (default gfx942).
+PROFILE      M2-1/M2-2/M2-3/M4-1/M4-2/M4-3/M4-4/M4-5 (default M4-1).
+GPU_ARCH     gfx942 for MI308X/MI300X or gfx950 on matching hardware (default gfx942).
 SITE_CONFIG  Edited JSON (default $WORK/<lowercase-profile>.json).
 --check-site  Check filled host, architecture, model and data fields.
 --help        Show help.
@@ -31,7 +31,7 @@ WORK="$(printenv WORK || true)"
 case "$WORK" in /*) ;; *) echo "Set WORK to an absolute directory" >&2; exit 2 ;; esac
 PROFILE="$(printenv PROFILE || printf M4-1)"
 GPU_ARCH="$(printenv GPU_ARCH || printf gfx942)"
-case "$PROFILE" in M2-1|M2-2|M2-3|M4-1|M4-2|M4-3) ;; *) echo "Invalid PROFILE" >&2; exit 2 ;; esac
+case "$PROFILE" in M2-1|M2-2|M2-3|M4-1|M4-2|M4-3|M4-4|M4-5) ;; *) echo "Invalid PROFILE" >&2; exit 2 ;; esac
 case "$GPU_ARCH" in gfx942|gfx950) ;; *) echo "Invalid GPU_ARCH" >&2; exit 2 ;; esac
 LOWER="$(printf %s "$PROFILE" | tr '[:upper:]' '[:lower:]')"
 HERE="$(cd -- "$(dirname -- "$0")" && pwd -P)"

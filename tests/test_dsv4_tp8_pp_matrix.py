@@ -17,19 +17,21 @@ def spec(name):
 
 class TestDSV4FullModelTopology(unittest.TestCase):
     def test_four_node_performance_matrix_uses_all_32_gpus(self):
-        for name, pp, engines, split in (
-            ("M4-1", 1, 4, [43]),
-            ("M4-2", 2, 2, [22, 21]),
-            ("M4-3", 4, 1, [11, 11, 11, 10]),
+        for name, ep, tp, pp, engines, split in (
+            ("M4-1", 8, 8, 1, 4, [43]),
+            ("M4-2", 8, 4, 1, 8, [43]),
+            ("M4-3", 4, 8, 1, 4, [43]),
+            ("M4-4", 8, 8, 2, 2, [22, 21]),
+            ("M4-5", 8, 8, 4, 1, [11, 11, 11, 10]),
         ):
             with self.subTest(name=name):
                 c = spec(name)
                 receipt = check(c)
-                self.assertEqual(c["schema_version"], 2)
-                self.assertEqual(c["actor"]["ep"], 8)
+                self.assertEqual(c["schema_version"], 3)
+                self.assertEqual(c["actor"]["ep"], ep)
                 self.assertEqual(c["actor"]["pp"], 4)
                 self.assertEqual(c["actor"]["dense_dp"], 8)
-                self.assertEqual(c["actor"]["expert_dp"], 1)
+                self.assertEqual(c["actor"]["expert_dp"], 8 // ep)
                 self.assertEqual(c["rollout"]["instances"], engines)
                 self.assertEqual(c["rollout"]["layer_split"], split)
                 self.assertEqual(receipt["topology_cpu_check"], "PASS")
@@ -37,8 +39,9 @@ class TestDSV4FullModelTopology(unittest.TestCase):
                 self.assertFalse(receipt["actual_gpu_execution_allowed"])
                 self.assertEqual(receipt["actor_phase_active_gpus"], 32)
                 self.assertEqual(receipt["rollout_phase_active_gpus"], 32)
-                self.assertEqual(receipt["actor_ep"], 8)
+                self.assertEqual(receipt["actor_ep"], ep)
                 self.assertEqual(receipt["rollout_engines"], engines)
+                self.assertEqual(receipt["rollout_tp"], tp)
                 self.assertEqual(receipt["rollout_pp"], pp)
                 self.assertEqual(receipt["performance"]["status"], "NOT_RUN")
 
@@ -61,8 +64,8 @@ class TestDSV4FullModelTopology(unittest.TestCase):
             ("M4-1", "actor", "ep", 1),
             ("M4-2", "actor", "dense_dp", 1),
             ("M4-3", "actor", "tp", 2),
-            ("M4-3", "rollout", "instances", 4),
-            ("M4-2", "rollout", "pp", 1),
+            ("M4-3", "rollout", "instances", 2),
+            ("M4-2", "rollout", "pp", 2),
             ("M4-1", "rollout", "tp", 4),
         ]
         for name, role, field, value in changes:
@@ -94,7 +97,7 @@ class TestDSV4FullModelTopology(unittest.TestCase):
             check(bad)
 
     def test_bad_layer_ownership_and_gpu_mapping_fail(self):
-        c = spec("M4-2")
+        c = spec("M4-4")
         c["rollout"]["layer_split"] = [21, 22]
         with self.assertRaises(ValueError):
             check(c)
