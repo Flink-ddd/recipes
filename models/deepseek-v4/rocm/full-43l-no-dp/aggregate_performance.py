@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import math
+import runpy
 from pathlib import Path
 
 NAMES = ("M4-1", "M4-2", "M4-3", "M4-4", "M4-5")
@@ -19,9 +20,10 @@ LAYOUTS = {
     "M4-1": (8, 8, 1, 4),
     "M4-2": (8, 4, 1, 8),
     "M4-3": (4, 8, 1, 4),
-    "M4-4": (8, 8, 2, 2),
-    "M4-5": (8, 8, 4, 1),
+    "M4-4": (8, 8, 1, 4),
+    "M4-5": (8, 8, 1, 4),
 }
+expected_rank_maps = runpy.run_path(str(Path(__file__).resolve().parent / "topology-matrix/check.py"))["expected_rank_maps"]
 COLUMNS = (
     "group",
     "priority",
@@ -31,6 +33,9 @@ COLUMNS = (
     "rollout_tp_pp_ep",
     "rollout_engines",
     "rollout_gpus",
+    "actor_ep_placement",
+    "rollout_tp_placement",
+    "actual_rank_map_verified",
     "effective_updates",
     "compared_tokens",
     "mismatches",
@@ -93,6 +98,8 @@ def empty(name):
         rollout_tp_pp_ep=f"{tp}/{pp}/1",
         rollout_engines=engines,
         rollout_gpus=32,
+        actor_ep_placement="CROSS_NODE_4_PLUS_4" if name == "M4-5" else "NODE_LOCAL",
+        rollout_tp_placement="CROSS_NODE_4_PLUS_4" if name == "M4-4" else "NODE_LOCAL",
         reason="no accepted AMD receipt provided",
     )
     return row
@@ -102,7 +109,7 @@ def collect(path, name):
     data = json.loads(Path(path).read_text())
     require(data.get("group") == name, f"{path}: group does not match {name}")
     ep, tp, pp, engines = LAYOUTS[name]
-    require(data.get("matrix_schema_version") == 3, f"{name}: require matrix schema v3")
+    require(data.get("matrix_schema_version") == 4, f"{name}: require matrix schema v4")
     require(data.get("actor_tp_pp_ep") == [1, 4, ep], f"{name}: Actor topology differs")
     require(data.get("rollout_tp_pp_ep") == [tp, pp, 1], f"{name}: Rollout topology differs")
     require(data.get("rollout_engines") == engines, f"{name}: Rollout engine count differs")
@@ -116,6 +123,8 @@ def collect(path, name):
         # numbers or qualify as a GPU-validated throughput comparison.
         return row
 
+    require(data.get("actual_rank_maps") == expected_rank_maps(name), f"{name}: actual rank maps differ")
+    require(data.get("communicator_membership_verified") is True, f"{name}: actual communicator membership not verified")
     numerical = data.get("numerical") or {}
     require(numerical.get("effective_updates") == 3, f"{name}: require three effective updates")
     require(numerical.get("mismatches") == 0, f"{name}: nonzero FP32 mismatches")
@@ -169,6 +178,7 @@ def collect(path, name):
         require(is_number(bench.get(source)), f"{name}: missing real {source}")
 
     row.update(
+        actual_rank_map_verified=True,
         effective_updates=3,
         compared_tokens=numerical["compared_tokens"],
         mismatches=0,
@@ -217,12 +227,12 @@ def run(directory, output):
         "",
         "32-GPU Matrix A: required M4-1–M4-3; optional M4-4/M4-5. N/A means no accepted GPU receipt.",
         "",
-        "| Group | Priority | Status | Actor | Rollout | Engines | Mismatches | Cross Actor | Cross Rollout | Tokens/s | E2E s/step | Peak HBM GiB |",
-        "| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Group | Priority | Status | Actor | Rollout | EP placement | TP placement | Engines | Mismatches | Cross Actor | Cross Rollout | Tokens/s | E2E s/step | Peak HBM GiB |",
+        "| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in records:
         md.append(
-            f"| {r['group']} | {r['priority']} | {r['status']} | {r['actor_tp_pp_ep']} | {r['rollout_tp_pp_ep']} | {r['rollout_engines']}"
+            f"| {r['group']} | {r['priority']} | {r['status']} | {r['actor_tp_pp_ep']} | {r['rollout_tp_pp_ep']} | {r['actor_ep_placement']} | {r['rollout_tp_placement']} | {r['rollout_engines']}"
             f" | {r['mismatches']} | {r['cross_config_actor_mismatches']} | {r['cross_config_rollout_mismatches']} | {r['logical_output_tokens_per_second']}"
             f" | {r['end_to_end_seconds_per_step']} | {r['peak_hbm_gib']} |"
         )

@@ -21,12 +21,14 @@ def fixture(directory, *, group="M4-1"):
     ep, tp, pp, instances = TOOLS["LAYOUTS"][group]
     return {
         "group": group,
-        "matrix_schema_version": 3,
+        "matrix_schema_version": 4,
         "status": "PASS",
         "gpu_count": 32,
         "actor_tp_pp_ep": [1, 4, ep],
         "rollout_tp_pp_ep": [tp, pp, 1],
         "rollout_engines": instances,
+        "actual_rank_maps": TOOLS["expected_rank_maps"](group),
+        "communicator_membership_verified": True,
         "hardware": "UNIT_TEST_ONLY",
         "numerical": {
             "effective_updates": 3,
@@ -108,6 +110,17 @@ class TestFullModelGPUReceiptAggregator(unittest.TestCase):
             file.write_text(json.dumps(value))
             with self.assertRaisesRegex(ValueError, "mismatches"):
                 collect(file, "M4-1")
+
+    def test_cross_node_local_fallback_rejected(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            for group in ("M4-4", "M4-5"):
+                value = fixture(directory, group=group)
+                value["actual_rank_maps"] = TOOLS["expected_rank_maps"]("M4-1")
+                file = directory / (group.lower() + ".json")
+                file.write_text(json.dumps(value))
+                with self.assertRaisesRegex(ValueError, "actual rank maps"):
+                    collect(file, group)
 
     def test_cross_config_mismatch_rejected(self):
         with TemporaryDirectory() as d:

@@ -30,8 +30,8 @@
     "revision": "65877096c24ffa7abc4e4fa5edb95cf3413a5674"
   },
   "execution": {
-    "status": "BLOCKED_ON_STRICT_TP_EP_MULTI_ENGINE_PP_AND_GPU_QUALIFICATION",
-    "topology_schema_version": 3,
+    "status": "BLOCKED_ON_STRICT_TP_EP_MULTI_ENGINE_RANK_PLACEMENT_AND_GPU_QUALIFICATION",
+    "topology_schema_version": 4,
     "actor": {
       "tp": 1,
       "pp": 4,
@@ -53,7 +53,9 @@
         "pp": 1,
         "ep": 1,
         "engines": 4,
-        "physical_gpus": 32
+        "physical_gpus": 32,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "NODE_LOCAL"
       },
       {
         "candidate": "M4-2",
@@ -63,7 +65,9 @@
         "pp": 1,
         "ep": 1,
         "engines": 8,
-        "physical_gpus": 32
+        "physical_gpus": 32,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "NODE_LOCAL"
       },
       {
         "candidate": "M4-3",
@@ -73,27 +77,33 @@
         "pp": 1,
         "ep": 1,
         "engines": 4,
-        "physical_gpus": 32
+        "physical_gpus": 32,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "NODE_LOCAL"
       },
       {
         "candidate": "M4-4",
         "priority": "OPTIONAL",
         "actor_ep": 8,
         "tp": 8,
-        "pp": 2,
+        "pp": 1,
         "ep": 1,
-        "engines": 2,
-        "physical_gpus": 32
+        "engines": 4,
+        "physical_gpus": 32,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "CROSS_NODE_4_PLUS_4"
       },
       {
         "candidate": "M4-5",
         "priority": "OPTIONAL",
         "actor_ep": 8,
         "tp": 8,
-        "pp": 4,
+        "pp": 1,
         "ep": 1,
-        "engines": 1,
-        "physical_gpus": 32
+        "engines": 4,
+        "physical_gpus": 32,
+        "actor_ep_placement": "CROSS_NODE_4_PLUS_4",
+        "rollout_tp_placement": "NODE_LOCAL"
       }
     ],
     "mode": "strict-FP32-bitwise",

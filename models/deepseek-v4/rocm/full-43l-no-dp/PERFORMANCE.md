@@ -36,7 +36,7 @@ use an explicit source like:
 ```json
 {
   "group": "M4-1",
-  "matrix_schema_version": 3,
+  "matrix_schema_version": 4,
   "status": "BLOCKED",
   "reason": "MI308X Actor memory feasibility has not been verified",
   "gpu_count": 32,
@@ -46,10 +46,13 @@ use an explicit source like:
 }
 ```
 
-Every receipt must use `matrix_schema_version: 3` and the exact new topology; old PP2/PP4 M4-2/M4-3 receipts must not be relabelled. For a **PASS** status, the receipt must also contain these fields with
+Every receipt must use `matrix_schema_version: 4` and the exact new topology; old PP-extension receipts must not be relabelled. For a **PASS** status, capture actual ordered worker GPU maps and real communicator membership from the runtime, not copied candidate JSON. The maps must equal the selected schema-v4 profile and `communicator_membership_verified` must be true. Retain raw group/rank/RCCL logs in the independent verifier evidence. The receipt must also contain these fields with
 *measured* values, never placeholders:
 
 ```text
+actual_rank_maps.actor_stage_rank_map
+actual_rank_maps.rollout_engine_rank_map
+communicator_membership_verified
 numerical.effective_updates
 numerical.mismatches
 numerical.compared_tokens

@@ -21,13 +21,13 @@ class TestDSV4FullModelTopology(unittest.TestCase):
             ("M4-1", 8, 8, 1, 4, [43]),
             ("M4-2", 8, 4, 1, 8, [43]),
             ("M4-3", 4, 8, 1, 4, [43]),
-            ("M4-4", 8, 8, 2, 2, [22, 21]),
-            ("M4-5", 8, 8, 4, 1, [11, 11, 11, 10]),
+            ("M4-4", 8, 8, 1, 4, [43]),
+            ("M4-5", 8, 8, 1, 4, [43]),
         ):
             with self.subTest(name=name):
                 c = spec(name)
                 receipt = check(c)
-                self.assertEqual(c["schema_version"], 3)
+                self.assertEqual(c["schema_version"], 4)
                 self.assertEqual(c["actor"]["ep"], ep)
                 self.assertEqual(c["actor"]["pp"], 4)
                 self.assertEqual(c["actor"]["dense_dp"], 8)
@@ -44,6 +44,25 @@ class TestDSV4FullModelTopology(unittest.TestCase):
                 self.assertEqual(receipt["rollout_tp"], tp)
                 self.assertEqual(receipt["rollout_pp"], pp)
                 self.assertEqual(receipt["performance"]["status"], "NOT_RUN")
+
+    def test_cross_node_groups_and_no_local_fallback(self):
+        ref = spec("M4-1")
+        tp = spec("M4-4")
+        ep = spec("M4-5")
+        self.assertEqual(tp["actor"]["stage_rank_map"], ref["actor"]["stage_rank_map"])
+        self.assertEqual(ep["rollout"]["engine_rank_map"], ref["rollout"]["engine_rank_map"])
+        for groups in (tp["rollout"]["engine_rank_map"], ep["actor"]["stage_rank_map"]):
+            self.assertEqual(len({tuple(rank) for group in groups for rank in group}), 32)
+            for group in groups:
+                self.assertEqual(len(group), 8)
+                self.assertEqual(len({node for node, gpu in group}), 2)
+                self.assertEqual(sum(node == group[0][0] for node, gpu in group), 4)
+        tp["rollout"]["engine_rank_map"] = ref["rollout"]["engine_rank_map"]
+        with self.assertRaisesRegex(ValueError, "Rollout engine rank map"):
+            check(tp)
+        ep["actor"]["stage_rank_map"] = ref["actor"]["stage_rank_map"]
+        with self.assertRaisesRegex(ValueError, "Actor stage rank map"):
+            check(ep)
 
     def test_two_node_diagnostic_cases_remain_available(self):
         for name, pp, actor_count, rollout_count in (
