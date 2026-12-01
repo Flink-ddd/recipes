@@ -23,7 +23,8 @@ LAYOUTS = {
     "M4-4": (8, 8, 1, 4),
     "M4-5": (8, 8, 1, 4),
 }
-expected_rank_maps = runpy.run_path(str(Path(__file__).resolve().parent / "topology-matrix/check.py"))["expected_rank_maps"]
+_topology_path = Path(__file__).resolve().parent / "topology-matrix/check.py"
+expected_rank_maps = runpy.run_path(str(_topology_path))["expected_rank_maps"]
 COLUMNS = (
     "group",
     "priority",
@@ -124,7 +125,10 @@ def collect(path, name):
         return row
 
     require(data.get("actual_rank_maps") == expected_rank_maps(name), f"{name}: actual rank maps differ")
-    require(data.get("communicator_membership_verified") is True, f"{name}: actual communicator membership not verified")
+    require(
+        data.get("communicator_membership_verified") is True,
+        f"{name}: actual communicator membership not verified",
+    )
     numerical = data.get("numerical") or {}
     require(numerical.get("effective_updates") == 3, f"{name}: require three effective updates")
     require(numerical.get("mismatches") == 0, f"{name}: nonzero FP32 mismatches")
@@ -137,7 +141,10 @@ def collect(path, name):
     cross = numerical.get("cross_config") or {}
     require(cross.get("reference_group") == "M4-1", f"{name}: missing M4-1 reference")
     manifest = cross.get("reference_manifest_sha256")
-    require(isinstance(manifest, str) and len(manifest) == 64 and all(c in "0123456789abcdef" for c in manifest), f"{name}: invalid reference manifest digest")
+    require(
+        isinstance(manifest, str) and len(manifest) == 64 and all(c in "0123456789abcdef" for c in manifest),
+        f"{name}: invalid reference manifest digest",
+    )
     for role in ("actor", "rollout"):
         count = cross.get(f"{role}_compared_tokens")
         require(type(count) is int and count > 0, f"{name}: missing cross-config {role} tokens")
@@ -182,13 +189,13 @@ def collect(path, name):
         effective_updates=3,
         compared_tokens=numerical["compared_tokens"],
         mismatches=0,
-        cross_config_actor_compared_tokens=cross['actor_compared_tokens'],
+        cross_config_actor_compared_tokens=cross["actor_compared_tokens"],
         cross_config_actor_mismatches=0,
-        cross_config_rollout_compared_tokens=cross['rollout_compared_tokens'],
+        cross_config_rollout_compared_tokens=cross["rollout_compared_tokens"],
         cross_config_rollout_mismatches=0,
         reference_manifest_sha256=manifest,
-        model_sha256=evidence['model_sha256'],
-        dataset_sha256=evidence['dataset_sha256'],
+        model_sha256=evidence["model_sha256"],
+        dataset_sha256=evidence["dataset_sha256"],
         benchmark_steps=20,
         logical_output_tokens_per_second=round(
             bench["logical_output_tokens"] / bench["measured_wall_seconds"], 3
@@ -236,10 +243,11 @@ def run(directory, output):
             f" | {r['mismatches']} | {r['cross_config_actor_mismatches']} | {r['cross_config_rollout_mismatches']} | {r['logical_output_tokens_per_second']}"
             f" | {r['end_to_end_seconds_per_step']} | {r['peak_hbm_gib']} |"
         )
+    delivery_status = "PASS" if all(r["status"] == "PASS" for r in records[:3]) else "INCOMPLETE"
     md.extend(
         [
             "",
-            "Required delivery: " + ("PASS" if all(r["status"] == "PASS" for r in records[:3]) else "INCOMPLETE"),
+            f"Required delivery: {delivery_status}",
             "Only independently verified full-model PASS records publish throughput metrics.",
             "No native verl speedup is inferred without a matched baseline on the same hardware.",
             "",

@@ -47,19 +47,18 @@ M4_BLOCKERS = [
 
 
 def local_rank_groups(size):
-    return [
-        [[node, start + rank] for rank in range(size)]
-        for node in range(4)
-        for start in range(0, 8, size)
-    ]
+    groups = []
+    for node in range(4):
+        for start in range(0, 8, size):
+            groups.append([[node, start + rank] for rank in range(size)])
+    return groups
 
 
 def cross_node_rank_groups():
-    return [
-        [[2 * (group // 2) + rank // 4, 4 * (group % 2) + rank % 4]
-         for rank in range(8)]
-        for group in range(4)
-    ]
+    groups = []
+    for group in range(4):
+        groups.append([[2 * (group // 2) + rank // 4, 4 * (group % 2) + rank % 4] for rank in range(8)])
+    return groups
 
 
 def expected_rank_maps(name):
