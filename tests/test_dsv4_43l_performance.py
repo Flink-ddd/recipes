@@ -101,7 +101,8 @@ class TestFullModelGPUReceiptAggregator(unittest.TestCase):
         with TemporaryDirectory() as d:
             directory = Path(d)
             for group in TOOLS["TWO_NODE_NAMES"][:3]:
-                (directory / (group.lower() + ".json")).write_text(json.dumps(fixture(directory, group=group)))
+                path = directory / (group.lower() + ".json")
+                path.write_text(json.dumps(fixture(directory, group=group)))
             rows = aggregate(directory, directory / "out", matrix="m2f")
             self.assertEqual([r["status"] for r in rows], ["PASS"] * 3 + ["NOT_RUN"] * 2)
             self.assertTrue(all(r["actor_gpus"] == 16 for r in rows))
