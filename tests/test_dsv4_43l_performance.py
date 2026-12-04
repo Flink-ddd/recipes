@@ -19,12 +19,13 @@ def fixture(directory, *, group="M4-1"):
     verifier = directory / "verifier.json"
     verifier.write_text('{"status":"PASS","test_fixture":true}')
     ep, tp, pp, instances = TOOLS["LAYOUTS"][group]
+    nodes = 2 if group.startswith("M2F-") else 4
     return {
         "group": group,
         "matrix_schema_version": 4,
         "status": "PASS",
-        "gpu_count": 32,
-        "actor_tp_pp_ep": [1, 4, ep],
+        "gpu_count": nodes * 8,
+        "actor_tp_pp_ep": [1, nodes, ep],
         "rollout_tp_pp_ep": [tp, pp, 1],
         "rollout_engines": instances,
         "actual_rank_maps": TOOLS["expected_rank_maps"](group),
@@ -37,7 +38,7 @@ def fixture(directory, *, group="M4-1"):
             "fresh_fixed_audit": True,
             "all_engines_verified": True,
             "cross_config": {
-                "reference_group": "M4-1",
+                "reference_group": "M2F-1" if nodes == 2 else "M4-1",
                 "reference_manifest_sha256": "e" * 64,
                 "actor_compared_tokens": 100,
                 "actor_mismatches": 0,
@@ -95,6 +96,33 @@ class TestFullModelGPUReceiptAggregator(unittest.TestCase):
             self.assertEqual(rows[2]["actor_tp_pp_ep"], "1/4/4")
             self.assertEqual(rows[0]["actor_train_seconds_per_step"], 1.5)
             self.assertEqual(rows[0]["peak_hbm_gib"], 105.5)
+
+    def test_two_node_report_is_separate_and_optional_cases_can_be_missing(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            for group in TOOLS["TWO_NODE_NAMES"][:3]:
+                path = directory / (group.lower() + ".json")
+                path.write_text(json.dumps(fixture(directory, group=group)))
+            rows = aggregate(directory, directory / "out", matrix="m2f")
+            self.assertEqual([r["status"] for r in rows], ["PASS"] * 3 + ["NOT_RUN"] * 2)
+            self.assertTrue(all(r["actor_gpus"] == 16 for r in rows))
+            self.assertIn("Required delivery: PASS", (directory / "out/matrix.md").read_text())
+            self.assertTrue(all(r["status"] == "NOT_RUN" for r in aggregate(directory, directory / "m4")))
+
+    def test_two_node_wrong_reference_or_local_fallback_is_rejected(self):
+        with TemporaryDirectory() as d:
+            directory = Path(d)
+            path = directory / "m2f-4.json"
+            value = fixture(directory, group="M2F-4")
+            value["actual_rank_maps"] = TOOLS["expected_rank_maps"]("M2F-1")
+            path.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "actual rank maps"):
+                collect(path, "M2F-4")
+            value = fixture(directory, group="M2F-4")
+            value["numerical"]["cross_config"]["reference_group"] = "M4-1"
+            path.write_text(json.dumps(value))
+            with self.assertRaisesRegex(ValueError, "missing M2F-1 reference"):
+                collect(path, "M2F-4")
 
     def test_wrong_engine_count_or_bitwise_failure_rejected(self):
         with TemporaryDirectory() as d:

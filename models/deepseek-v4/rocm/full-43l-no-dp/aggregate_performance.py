@@ -15,6 +15,7 @@ import runpy
 from pathlib import Path
 
 NAMES = ("M4-1", "M4-2", "M4-3", "M4-4", "M4-5")
+TWO_NODE_NAMES = ("M2F-1", "M2F-2", "M2F-3", "M2F-4", "M2F-5")
 # actor EP, rollout TP, rollout PP, engine count
 LAYOUTS = {
     "M4-1": (8, 8, 1, 4),
@@ -22,6 +23,11 @@ LAYOUTS = {
     "M4-3": (4, 8, 1, 4),
     "M4-4": (8, 8, 1, 4),
     "M4-5": (8, 8, 1, 4),
+    "M2F-1": (8, 8, 1, 2),
+    "M2F-2": (8, 4, 1, 4),
+    "M2F-3": (4, 8, 1, 2),
+    "M2F-4": (8, 8, 1, 2),
+    "M2F-5": (8, 8, 1, 2),
 }
 _topology_path = Path(__file__).resolve().parent / "topology-matrix/check.py"
 expected_rank_maps = runpy.run_path(str(_topology_path))["expected_rank_maps"]
@@ -89,18 +95,20 @@ def sha256_file(path):
 
 def empty(name):
     ep, tp, pp, engines = LAYOUTS[name]
+    nodes = 2 if name in TWO_NODE_NAMES else 4
+    gpu_count = nodes * 8
     row = dict.fromkeys(COLUMNS, "N/A")
     row.update(
         group=name,
         status="NOT_RUN",
-        priority="REQUIRED" if name in NAMES[:3] else "OPTIONAL",
-        actor_tp_pp_ep=f"1/4/{ep}",
-        actor_gpus=32,
+        priority="REQUIRED" if name.endswith(("-1", "-2", "-3")) else "OPTIONAL",
+        actor_tp_pp_ep=f"1/{nodes}/{ep}",
+        actor_gpus=gpu_count,
         rollout_tp_pp_ep=f"{tp}/{pp}/1",
         rollout_engines=engines,
-        rollout_gpus=32,
-        actor_ep_placement="CROSS_NODE_4_PLUS_4" if name == "M4-5" else "NODE_LOCAL",
-        rollout_tp_placement="CROSS_NODE_4_PLUS_4" if name == "M4-4" else "NODE_LOCAL",
+        rollout_gpus=gpu_count,
+        actor_ep_placement="CROSS_NODE_4_PLUS_4" if name.endswith("-5") else "NODE_LOCAL",
+        rollout_tp_placement="CROSS_NODE_4_PLUS_4" if name.endswith("-4") else "NODE_LOCAL",
         reason="no accepted AMD receipt provided",
     )
     return row
@@ -110,11 +118,14 @@ def collect(path, name):
     data = json.loads(Path(path).read_text())
     require(data.get("group") == name, f"{path}: group does not match {name}")
     ep, tp, pp, engines = LAYOUTS[name]
+    nodes = 2 if name in TWO_NODE_NAMES else 4
+    gpu_count = nodes * 8
+    reference_group = "M2F-1" if nodes == 2 else "M4-1"
     require(data.get("matrix_schema_version") == 4, f"{name}: require matrix schema v4")
-    require(data.get("actor_tp_pp_ep") == [1, 4, ep], f"{name}: Actor topology differs")
+    require(data.get("actor_tp_pp_ep") == [1, nodes, ep], f"{name}: Actor topology differs")
     require(data.get("rollout_tp_pp_ep") == [tp, pp, 1], f"{name}: Rollout topology differs")
     require(data.get("rollout_engines") == engines, f"{name}: Rollout engine count differs")
-    require(data.get("gpu_count") == 32, f"{name}: all 32 physical GPUs are required")
+    require(data.get("gpu_count") == gpu_count, f"{name}: all {gpu_count} physical GPUs are required")
     status = data.get("status")
     require(status in ("NOT_RUN", "BLOCKED", "FAIL", "PASS"), f"{name}: invalid status")
     row = empty(name)
@@ -139,7 +150,7 @@ def collect(path, name):
         f"{name}: compared response-token count required",
     )
     cross = numerical.get("cross_config") or {}
-    require(cross.get("reference_group") == "M4-1", f"{name}: missing M4-1 reference")
+    require(cross.get("reference_group") == reference_group, f"{name}: missing {reference_group} reference")
     manifest = cross.get("reference_manifest_sha256")
     require(
         isinstance(manifest, str) and len(manifest) == 64 and all(c in "0123456789abcdef" for c in manifest),
@@ -210,18 +221,21 @@ def collect(path, name):
     return row
 
 
-def run(directory, output):
+def run(directory, output, *, matrix="m4"):
+    if matrix not in ("m4", "m2f"):
+        raise ValueError("expected m4 or m2f matrix")
+    names = TWO_NODE_NAMES if matrix == "m2f" else NAMES
     directory = Path(directory)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
-    for group in NAMES:
+    for group in names:
         path = directory / f"{group.lower()}.json"
         records.append(collect(path, group) if path.is_file() else empty(group))
     reference = records[0]
     for row in records[1:]:
         if row["status"] == "PASS":
-            require(reference["status"] == "PASS", f"{row['group']}: accepted M4-1 reference required")
+            require(reference["status"] == "PASS", f"{row['group']}: accepted {names[0]} reference required")
             for key in ("reference_manifest_sha256", "model_sha256", "dataset_sha256"):
                 require(row[key] == reference[key], f"{row['group']}: reference {key} differs")
     with (output / "matrix.csv").open("w", newline="", encoding="utf-8") as stream:
@@ -229,10 +243,16 @@ def run(directory, output):
         writer.writeheader()
         writer.writerows(records)
     (output / "matrix.json").write_text(json.dumps(records, indent=2) + "\n")
+    title = "two-node" if matrix == "m2f" else "four-node"
+    scope = (
+        "16-GPU matrix: required M2F-1–M2F-3; optional M2F-4/M2F-5."
+        if matrix == "m2f"
+        else "32-GPU Matrix A: required M4-1–M4-3; optional M4-4/M4-5."
+    )
     md = [
-        "# DSV4 ROCm four-node consistency and performance",
+        f"# DSV4 ROCm {title} consistency and performance",
         "",
-        "32-GPU Matrix A: required M4-1–M4-3; optional M4-4/M4-5. N/A means no accepted GPU receipt.",
+        scope + " N/A means no accepted GPU receipt.",
         "",
         "| Group | Priority | Status | Actor | Rollout | EP placement | TP placement | Engines | Mismatches | Cross Actor | Cross Rollout | Tokens/s | E2E s/step | Peak HBM GiB |",
         "| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -261,8 +281,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipts", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--matrix", choices=("m4", "m2f"), default="m4")
     opts = parser.parse_args()
-    rows = run(opts.receipts, opts.output)
+    rows = run(opts.receipts, opts.output, matrix=opts.matrix)
     print(json.dumps({item["group"]: item["status"] for item in rows}, indent=2))
 
 

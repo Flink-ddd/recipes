@@ -24,6 +24,10 @@ RL-Align / RL-Kernel + verl + Megatron-LM Actor + vLLM Rollout.
 
 The archived four-layer `run.py` and configurations are retained for historical reproducibility. **Do not use the old `four-node-32gpu.json` or root `run.py` to launch the current 43-layer experiments**: those files implement an older worker layout and a truncated model. Their results are not full-model GPU acceptance.
 
+## Two-node full-model alternative (16 GPUs)
+
+When four nodes are unavailable, use the [two-node M2F matrix](full-43l-no-dp/TWO-NODE.md): M2F-1 baseline, M2F-2/3 TP/EP size sweep (required for the two-node milestone), M2F-4/5 cross-node TP/EP (optional). It is a separate CPU-only candidate plan, not a replacement for four-node acceptance or the historical N1–N5. Full-model capacity and runtime integration remain unverified.
+
 ## Full 43-layer Matrix A — flexible TP/EP consistency and performance
 
 | Group | Priority | Actor TP/PP/EP | Rollout TP/PP/EP | Engines | GPUs per phase | Validation focus |

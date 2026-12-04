@@ -2,6 +2,8 @@
 
 Matrix A includes M4-1 through M4-5; M4-1–M4-3 are required and M4-4/M4-5 optional. All use 32 GPUs per phase. See [the matrix](README.md) for TP/EP/PP and engine counts. **This document is an evidence contract, not GPU validation.**
 
+For the separate [two-node M2F matrix](TWO-NODE.md), use the identical evidence schema and checks with `gpu_count: 16`, Actor PP2, `reference_group: M2F-1`, and receipt names `m2f-1.json` through `m2f-5.json`. Select `--matrix m2f` and separate input/output directories. The default remains the four-node matrix; do not mix receipts or claim cross-hardware speedup. M2F-1–3 are required for the two-node milestone; M2F-4/5 are optional.
+
 ## What to measure
 
 Keep model revision, tokenizer, original DAPO math data/reward, precision,

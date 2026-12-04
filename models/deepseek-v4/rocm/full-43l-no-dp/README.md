@@ -32,6 +32,10 @@ Schema v4 replaces earlier PP-extension candidates. Previous Rollout PP2/PP4 exp
 
 Use original 43-layer DeepSeek-V4-Flash and native DAPO-Math-17k math rewards. Match checkpoint, precision, seed, batch, temperature, prompt and response caps. Formal acceptance: 8 prompts × 16 responses, 1024/7168 caps, three effective updates with nonzero advantages, finite gradients/loss, changing weights and v0–v3 policy versions. Record independent per-engine/stage raw FP32 results and fixed-token cross-configuration comparisons. Then run five warmups and twenty measured steps with per-step logprobs, reward, loss, Actor/Rollout/sync/RCCL timings, useful tokens/s and peak HBM. See [PERFORMANCE.md](PERFORMANCE.md) and [AMD-RUNBOOK.md](AMD-RUNBOOK.md). No speedup or numerical PASS until measured.
 
+## Two-node full-model alternative (16 GPUs)
+
+See [TWO-NODE.md](TWO-NODE.md) for M2F-1–M2F-5, the two-node counterpart to Matrix A. It uses all 16 GPUs, Actor PP2/EP8 or EP4, Rollout PP1/TP8 or TP4, and the same strict numerical and performance contract. M2F-1–3 are required for this separate milestone; M2F-4/5 are optional. No M4 or legacy diagnostic result is replaced.
+
 ## Two-node and special topology diagnostics
 
 The original [M2-1/M2-2/M2-3 candidate JSONs](topology-matrix/configs/) are unchanged and remain separate, unqualified **diagnostics**. Their smaller Actor layouts do not meet the primary 32-GPU full-model performance study. The former four-host cross-node TP8 stress configuration is preserved as an explicitly non-executable [diagnostic](topology-matrix/diagnostics/cross-node-tp8-4node.json), not as the new M4-1 throughput baseline.
