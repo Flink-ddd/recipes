@@ -36,6 +36,13 @@ M4_LAYOUTS = {
     "M4-4": (8, 8, 1, 4, [43]),
     "M4-5": (8, 8, 1, 4, [43]),
 }
+M2F_LAYOUTS = {
+    "M2F-1": (8, 8, 1, 2, [43]),
+    "M2F-2": (8, 4, 1, 4, [43]),
+    "M2F-3": (4, 8, 1, 2, [43]),
+    "M2F-4": (8, 8, 1, 2, [43]),
+    "M2F-5": (8, 8, 1, 2, [43]),
+}
 M4_BLOCKERS = [
     "Actor TP1/PP4/EP8 or EP4 on 32 GPUs must be adapted and memory-qualified on actual MI308X.",
     "Full-model strict Actor/Rollout calculations and original expert routing remain GPU-unverified.",
@@ -46,47 +53,54 @@ M4_BLOCKERS = [
 ]
 
 
-def local_rank_groups(size):
+def local_rank_groups(size, nodes=4):
     groups = []
-    for node in range(4):
+    for node in range(nodes):
         for start in range(0, 8, size):
             groups.append([[node, start + rank] for rank in range(size)])
     return groups
 
 
-def cross_node_rank_groups():
+def cross_node_rank_groups(nodes=4):
     groups = []
-    for group in range(4):
+    for group in range(nodes):
         groups.append([[2 * (group // 2) + rank // 4, 4 * (group % 2) + rank % 4] for rank in range(8)])
     return groups
 
 
 def expected_rank_maps(name):
-    if name not in M4_LAYOUTS:
-        raise ValueError("unknown Matrix A profile")
-    _, tp, _, _, _ = M4_LAYOUTS[name]
-    return {
-        "actor_stage_rank_map": cross_node_rank_groups() if name == "M4-5" else local_rank_groups(8),
-        "rollout_engine_rank_map": cross_node_rank_groups() if name == "M4-4" else local_rank_groups(tp),
-    }
+    layouts = M2F_LAYOUTS if name in M2F_LAYOUTS else M4_LAYOUTS
+    if name not in layouts:
+        raise ValueError("unknown full-model matrix profile")
+    nodes = 2 if name in M2F_LAYOUTS else 4
+    _, tp, _, _, _ = layouts[name]
+    actor = cross_node_rank_groups(nodes) if name.endswith("-5") else local_rank_groups(8, nodes)
+    rollout = cross_node_rank_groups(nodes) if name.endswith("-4") else local_rank_groups(tp, nodes)
+    return {"actor_stage_rank_map": actor, "rollout_engine_rank_map": rollout}
 
 
 def validate_m4(c, *, require_site=False):
     name = c.get("name")
-    if name not in M4_LAYOUTS:
-        raise ValueError("expected M4-1 through M4-5")
-    actor_ep, rollout_tp, rollout_pp, instances, expected_split = M4_LAYOUTS[name]
-    priority = "REQUIRED" if name in ("M4-1", "M4-2", "M4-3") else "OPTIONAL"
+    two_node = name in M2F_LAYOUTS
+    layouts = M2F_LAYOUTS if two_node else M4_LAYOUTS
+    if name not in layouts:
+        raise ValueError("expected full-model M2F or M4 profile")
+    nodes = 2 if two_node else 4
+    gpu_count = nodes * 8
+    actor_split = [22, 21] if two_node else [11, 11, 11, 10]
+    family = "dsv4-full-43l-rocm-m2f-v4" if two_node else "dsv4-full-43l-rocm-matrix-a-v4"
+    actor_ep, rollout_tp, rollout_pp, instances, expected_split = layouts[name]
+    priority = "REQUIRED" if name.endswith(("-1", "-2", "-3")) else "OPTIONAL"
     if c.get("priority") != priority:
         raise ValueError("incorrect Matrix A priority")
-    if c.get("schema_version") != 4 or c.get("family") != "dsv4-full-43l-rocm-matrix-a-v4":
+    if c.get("schema_version") != 4 or c.get("family") != family:
         raise ValueError("M4 unified configurations must use schema v4")
     if c.get("scope") != "CANDIDATE_NOT_EXECUTABLE_NOT_GPU_VALIDATED":
         raise ValueError("M4 scope must remain unvalidated until GPU acceptance")
 
     hardware = c["hardware"]
-    if hardware.get("nodes") != 4 or hardware.get("gpus_per_node") != 8:
-        raise ValueError("M4 needs four physical eight-GPU nodes")
+    if hardware.get("nodes") != nodes or hardware.get("gpus_per_node") != 8:
+        raise ValueError(f"{name} needs {nodes} physical eight-GPU nodes")
     model = c["model"]
     dataset = c["dataset"]
     if model.get("original_layers") != 43 or model.get("mtp") is not False:
@@ -95,18 +109,18 @@ def validate_m4(c, *, require_site=False):
         raise ValueError("require original mathematics prompts and reward")
 
     actor, rollout = c["actor"], c["rollout"]
-    actor_fields = dict(tp=1, pp=4, ep=actor_ep, etp=1, cp=1, dense_dp=8, expert_dp=8 // actor_ep)
+    actor_fields = dict(tp=1, pp=nodes, ep=actor_ep, etp=1, cp=1, dense_dp=8, expert_dp=8 // actor_ep)
     rollout_fields = dict(tp=rollout_tp, pp=rollout_pp, ep=1, cp=1, dp=1, instances=instances)
     for role, config, fields in (("actor", actor, actor_fields), ("rollout", rollout, rollout_fields)):
         for key, value in fields.items():
             if type(config.get(key)) is not int or config[key] != value:
                 raise ValueError(f"{name}: {role}.{key} must equal {value}")
         split = config.get("layer_split")
-        correct = [11, 11, 11, 10] if role == "actor" else expected_split
+        correct = actor_split if role == "actor" else expected_split
         if split != correct or sum(split) != 43 or split[0] < 3:
             raise ValueError(f"{name}: {role} must own every original layer exactly once")
         placement = config.get("physical_assignments")
-        if not isinstance(placement, list) or len(placement) != 4:
+        if not isinstance(placement, list) or len(placement) != nodes:
             raise ValueError(f"{name}: {role} needs one placement per node")
         for node, entry in enumerate(placement):
             if entry.get("node") != node or entry.get("gpus") != list(range(8)):
@@ -119,10 +133,10 @@ def validate_m4(c, *, require_site=False):
         raise ValueError(f"{name}: Rollout engine rank map differs")
     # Exact ordered groups also enforce unique ownership of all 32 GPU slots.
     # This is a desired placement, not evidence that the runtime honored it.
-    if actor["tp"] * actor["pp"] * actor["dense_dp"] != 32:
-        raise ValueError("Actor's full physical rank allocation must equal 32")
-    if rollout["instances"] * rollout["tp"] * rollout["pp"] != 32:
-        raise ValueError("Rollout logical engine rank allocations must total 32")
+    if actor["tp"] * actor["pp"] * actor["dense_dp"] != gpu_count:
+        raise ValueError(f"Actor's full physical rank allocation must equal {gpu_count}")
+    if rollout["instances"] * rollout["tp"] * rollout["pp"] != gpu_count:
+        raise ValueError(f"Rollout logical engine rank allocations must total {gpu_count}")
     strategy = c["strategy"]
     expected_single = instances == 1
     if (
@@ -167,8 +181,8 @@ def validate_m4(c, *, require_site=False):
                 raise ValueError(f"set real absolute {field}")
         site = c["site"]
         ips = site.get("node_ips", [])
-        if len(ips) != 4 or len(set(ips)) != 4:
-            raise ValueError("set four distinct node IPs")
+        if len(ips) != nodes or len(set(ips)) != nodes:
+            raise ValueError(f"set {nodes} distinct node IPs")
         for raw in ips:
             try:
                 ip = ipaddress.ip_address(raw)
@@ -189,13 +203,13 @@ def validate_m4(c, *, require_site=False):
         "topology_cpu_check": "PASS",
         "gpu_bitwise_validation": "NOT_RUN",
         "actual_gpu_execution_allowed": False,
-        "allocated_nodes": 4,
-        "available_physical_gpus": 32,
-        "actor_phase_active_gpus": 32,
-        "rollout_phase_active_gpus": 32,
-        "peak_active_gpus": 32,
+        "allocated_nodes": nodes,
+        "available_physical_gpus": gpu_count,
+        "actor_phase_active_gpus": gpu_count,
+        "rollout_phase_active_gpus": gpu_count,
+        "peak_active_gpus": gpu_count,
         "actor_tp": 1,
-        "actor_pp": 4,
+        "actor_pp": nodes,
         "actor_ep": actor_ep,
         "actor_expert_replication_factor": 8 // actor_ep,
         "matrix_schema_version": 4,
@@ -208,12 +222,19 @@ def validate_m4(c, *, require_site=False):
         "rollout_engines": instances,
         "rollout_stage_split": expected_split,
         "performance": {"status": "NOT_RUN", "warmup_steps": 5, "measured_steps": 20},
-        "blocking_requirements": M4_BLOCKERS,
+        "blocking_requirements": (
+            [
+                "Actor TP1/PP2/EP8 or EP4 must fit and be qualified on all 16 GPUs.",
+                *M4_BLOCKERS[1:],
+            ]
+            if two_node
+            else M4_BLOCKERS
+        ),
     }
 
 
 def validate(c, *, require_site=False):
-    if c.get("name") in M4_LAYOUTS:
+    if c.get("name") in M4_LAYOUTS or c.get("name") in M2F_LAYOUTS:
         return validate_m4(c, require_site=require_site)
     if c.get("schema_version") != 1 or c.get("family") != "dsv4-full-43l-no-dp-TP8-PP":
         raise ValueError("expected full-43l-no-dp TP8/PP candidate schema v1")

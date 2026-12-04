@@ -114,5 +114,96 @@
       "measured_steps": 20,
       "status": "NOT_RUN"
     }
+  },
+  "two_node_execution": {
+    "status": "BLOCKED_ON_FULL_MODEL_CAPACITY_STRICT_TP_EP_AND_RUNTIME_PLACEMENT",
+    "topology_schema_version": 4,
+    "reference_group": "M2F-1",
+    "actor": {
+      "tp": 1,
+      "pp": 2,
+      "etp": 1,
+      "cp": 1,
+      "physical_ranks": 16,
+      "derived_dense_replication_factor": 8,
+      "ep_options": [
+        8,
+        4
+      ],
+      "layer_split": [
+        22,
+        21
+      ]
+    },
+    "rollout_options": [
+      {
+        "candidate": "M2F-1",
+        "priority": "REQUIRED",
+        "actor_ep": 8,
+        "tp": 8,
+        "pp": 1,
+        "ep": 1,
+        "engines": 2,
+        "physical_gpus": 16,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "NODE_LOCAL"
+      },
+      {
+        "candidate": "M2F-2",
+        "priority": "REQUIRED",
+        "actor_ep": 8,
+        "tp": 4,
+        "pp": 1,
+        "ep": 1,
+        "engines": 4,
+        "physical_gpus": 16,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "NODE_LOCAL"
+      },
+      {
+        "candidate": "M2F-3",
+        "priority": "REQUIRED",
+        "actor_ep": 4,
+        "tp": 8,
+        "pp": 1,
+        "ep": 1,
+        "engines": 2,
+        "physical_gpus": 16,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "NODE_LOCAL"
+      },
+      {
+        "candidate": "M2F-4",
+        "priority": "OPTIONAL",
+        "actor_ep": 8,
+        "tp": 8,
+        "pp": 1,
+        "ep": 1,
+        "engines": 2,
+        "physical_gpus": 16,
+        "actor_ep_placement": "NODE_LOCAL",
+        "rollout_tp_placement": "CROSS_NODE_4_PLUS_4"
+      },
+      {
+        "candidate": "M2F-5",
+        "priority": "OPTIONAL",
+        "actor_ep": 8,
+        "tp": 8,
+        "pp": 1,
+        "ep": 1,
+        "engines": 2,
+        "physical_gpus": 16,
+        "actor_ep_placement": "CROSS_NODE_4_PLUS_4",
+        "rollout_tp_placement": "NODE_LOCAL"
+      }
+    ],
+    "mode": "strict-FP32-bitwise",
+    "claimed_passes": 0,
+    "kl_loss": false,
+    "benchmark": {
+      "warmup_steps": 5,
+      "measured_steps": 20,
+      "status": "NOT_RUN"
+    }
   }
 }

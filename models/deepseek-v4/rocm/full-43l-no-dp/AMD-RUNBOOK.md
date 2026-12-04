@@ -4,6 +4,8 @@ This is the operational runbook for the [DeepSeek V4 ROCm Recipe](../README.md).
 
 **Status — planning / CPU contract only.** None of the complete 43-layer multi-node profiles is GPU-qualified. The existing strict RL-Kernel/verl paths still require implementation before a real GRPO job. Do not report a CPU preflight as a training pass.
 
+For a resource-constrained **two-node, 16-GPU full-model** run, use [TWO-NODE.md](TWO-NODE.md) for M2F-specific site setup, rank maps, acceptance and reporting. The four-node instructions below remain unchanged.
+
 ## 1. Scope and sources of truth
 
 | Source | Purpose |
